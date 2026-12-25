@@ -1,0 +1,42 @@
+{
+  "ok": true,
+  "algorithm": "FCFS",
+  "quantum": 0,
+  "gantt": [
+    { "pid": "P1", "start": 0, "end": 5 },
+    { "pid": "P2", "start": 5, "end": 8 },
+    { "pid": "P3", "start": 8, "end": 16 },
+    { "pid": "P4", "start": 16, "end": 22 }
+  ],
+  "processes": [
+    { "pid": "P1", "arrival": 0, "burst": 5, "priority": 2, "completion": 5, "turnaround": 5, "waiting": 0, "response": 0 },
+    { "pid": "P2", "arrival": 1, "burst": 3, "priority": 1, "completion": 8, "turnaround": 7, "waiting": 4, "response": 4 },
+    { "pid": "P3", "arrival": 2, "burst": 8, "priority": 4, "completion": 16, "turnaround": 14, "waiting": 6, "response": 6 },
+    { "pid": "P4", "arrival": 3, "burst": 6, "priority": 3, "completion": 22, "turnaround": 19, "waiting": 13, "response": 13 }
+  ],
+  "sorted_report": [
+    { "pid": "P1", "arrival": 0, "burst": 5, "priority": 2, "completion": 5, "turnaround": 5, "waiting": 0, "response": 0 },
+    { "pid": "P2", "arrival": 1, "burst": 3, "priority": 1, "completion": 8, "turnaround": 7, "waiting": 4, "response": 4 },
+    { "pid": "P3", "arrival": 2, "burst": 8, "priority": 4, "completion": 16, "turnaround": 14, "waiting": 6, "response": 6 },
+    { "pid": "P4", "arrival": 3, "burst": 6, "priority": 3, "completion": 22, "turnaround": 19, "waiting": 13, "response": 13 }
+  ],
+  "sort_by": "pid",
+  "averages": {
+    "turnaround": 11.25,
+    "waiting": 5.75,
+    "response": 5.75
+  },
+  "metrics": {
+    "total_time": 22,
+    "busy_time": 22,
+    "idle_time": 0,
+    "cpu_utilization": 100.00,
+    "throughput": 0.1818,
+    "context_switches": 3
+  },
+  "context_switches": [
+    { "time": 5, "from": "P1", "to": "P2" },
+    { "time": 8, "from": "P2", "to": "P3" },
+    { "time": 16, "from": "P3", "to": "P4" }
+  ]
+}

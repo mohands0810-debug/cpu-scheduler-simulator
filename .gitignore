@@ -1,0 +1,27 @@
+# Compiled C binaries & objects
+*.o
+*.obj
+*.exe
+*.out
+*.a
+*.so
+*.dll
+build/
+scheduler_cli
+
+# Emscripten / WebAssembly (uncomment if you don't want to commit built wasm)
+# web/scheduler.js
+# web/scheduler.wasm
+
+# Node fallback (if used)
+node_modules/
+npm-debug.log*
+
+# Editor & OS files
+.vscode/
+.idea/
+*.swp
+*.swo
+.DS_Store
+Thumbs.db
+desktop.ini
