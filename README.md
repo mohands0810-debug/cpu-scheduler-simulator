@@ -16,6 +16,12 @@
 
 ---
 
+## Preview
+
+![CPU Scheduler Simulator — Dark Theme](docs/screenshots/simulator-dark.png)
+
+---
+
 ## Architecture
 
 ```mermaid

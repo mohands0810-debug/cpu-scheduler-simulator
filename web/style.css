@@ -363,21 +363,22 @@ body {
 /* ---------------- Left Rail Controls ---------------- */
 .preset-row {
   display: flex;
-  flex-wrap: wrap;
-  gap: 5px;
+  flex-wrap: nowrap;
+  gap: 4px;
   margin-bottom: 12px;
 }
 
 .preset-chip {
   font-family: var(--font-sans);
-  font-size: 0.71rem;
+  font-size: 0.68rem;
   font-weight: 600;
-  padding: 4px 9px;
+  padding: 4px 8px;
   border-radius: 999px;
   border: 1px solid var(--border);
   background: var(--surface-muted);
   color: var(--text-secondary);
   cursor: pointer;
+  white-space: nowrap;
   transition: all 0.14s ease;
 }
 
