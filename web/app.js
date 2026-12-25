@@ -1,7 +1,6 @@
 /*
- * CPU Scheduler Simulator — Vanilla JavaScript Frontend
- * Talks directly to the pure-C11 WebAssembly core (scheduler.js/.wasm).
- * Falls back to /api/simulate if running via the optional Express server.
+ * CPU Scheduler Simulator — Precision Studio Frontend
+ * Pure vanilla JS talking directly to the C11 WebAssembly core.
  */
 
 (function () {
@@ -10,16 +9,16 @@
   const PALETTE = [
     "#6366f1", "#10b981", "#f59e0b", "#ec4899",
     "#06b6d4", "#8b5cf6", "#f97316", "#ef4444",
-    "#14b8a6", "#3b82f6", "#84cc16", "#e879f9"
+    "#14b8a6", "#3b82f6", "#84cc16", "#d946ef"
   ];
 
   const ALG_META = {
-    FCFS:        { label: "FCFS",          hint: "Uses Circular Array Queue (FIFO) · Non-preemptive" },
-    SJF:         { label: "SJF (NP)",      hint: "Uses Binary Min-Heap keyed by Burst Time · Non-preemptive" },
-    SRTF:        { label: "SRTF (P)",      hint: "Uses Binary Min-Heap keyed by Remaining Time · Preemptive" },
-    PRIORITY_NP: { label: "Priority (NP)", hint: "Uses Binary Min-Heap keyed by Priority (lower = higher)" },
-    PRIORITY_P:  { label: "Priority (P)",  hint: "Uses Binary Min-Heap keyed by Priority · Preemptive" },
-    RR:          { label: "Round Robin",   hint: "Uses Circular Array Queue with configurable Time Quantum" }
+    FCFS:        { label: "FCFS",          ds: "Queue (FIFO)" },
+    SJF:         { label: "SJF (NP)",      ds: "Min-Heap (Burst)" },
+    SRTF:        { label: "SRTF (P)",      ds: "Min-Heap (Remaining)" },
+    PRIORITY_NP: { label: "Priority (NP)", ds: "Min-Heap (Priority)" },
+    PRIORITY_P:  { label: "Priority (P)",  ds: "Min-Heap (Preemptive)" },
+    RR:          { label: "Round Robin",   ds: "Queue (Quantum)" }
   };
 
   const PRESETS = {
@@ -49,13 +48,13 @@
   };
 
   const METRIC_META = {
-    avg_waiting:      { title: "Average Waiting Time (lower is better)",     decimals: 2, suffix: "" },
-    avg_turnaround:   { title: "Average Turnaround Time (lower is better)",  decimals: 2, suffix: "" },
-    avg_response:     { title: "Average Response Time (lower is better)",    decimals: 2, suffix: "" },
-    context_switches: { title: "Total Context Switches (lower is better)",   decimals: 0, suffix: "" }
+    avg_waiting:      { title: "Average Waiting Time (lower is better)",    decimals: 2 },
+    avg_turnaround:   { title: "Average Turnaround Time (lower is better)", decimals: 2 },
+    avg_response:     { title: "Average Response Time (lower is better)",   decimals: 2 },
+    context_switches: { title: "Total Context Switches (lower is better)",  decimals: 0 }
   };
 
-  /* ---------------- Backend & App State ---------------- */
+  /* ---------------- State ---------------- */
   let wasmModule = null;
   let wasmRun = null;
   let wasmFree = null;
@@ -70,22 +69,24 @@
   let isPlaying = false;
   let toastTimer = null;
 
-  /* ---------------- DOM References ---------------- */
+  /* ---------------- DOM ---------------- */
   const backendStatus = document.getElementById("backendStatus");
-  const statusText = backendStatus.querySelector(".status-text");
+  const engineLabel = backendStatus.querySelector(".engine-label");
   const themeToggle = document.getElementById("themeToggle");
   const themeIconSun = document.getElementById("themeIconSun");
   const themeIconMoon = document.getElementById("themeIconMoon");
 
+  const viewTabs = document.getElementById("viewTabs");
+  const validationBox = document.getElementById("validationBox");
+
   const processRows = document.getElementById("processRows");
-  const processCountBadge = document.getElementById("processCountBadge");
+  const workloadSummary = document.getElementById("workloadSummary");
   const addRowBtn = document.getElementById("addRowBtn");
   const loadSampleBtn = document.getElementById("loadSampleBtn");
   const presetIdleBtn = document.getElementById("presetIdleBtn");
   const presetConvoyBtn = document.getElementById("presetConvoyBtn");
   const presetTieBtn = document.getElementById("presetTieBtn");
   const clearRowsBtn = document.getElementById("clearRowsBtn");
-  const validationBox = document.getElementById("validationBox");
 
   const algGrid = document.getElementById("algGrid");
   const algHint = document.getElementById("algHint");
@@ -98,11 +99,11 @@
   const runBtn = document.getElementById("runBtn");
   const compareBtn = document.getElementById("compareBtn");
 
-  const resultsSection = document.getElementById("resultsSection");
   const resultHeading = document.getElementById("resultHeading");
   const resultSubheading = document.getElementById("resultSubheading");
   const copyJsonBtn = document.getElementById("copyJsonBtn");
   const exportCsvBtn = document.getElementById("exportCsvBtn");
+  const kpiGrid = document.getElementById("kpiGrid");
   const ganttLegend = document.getElementById("ganttLegend");
   const ganttTrack = document.getElementById("ganttTrack");
   const ganttPlayhead = document.getElementById("ganttPlayhead");
@@ -111,8 +112,6 @@
   const nowRunningBar = document.getElementById("nowRunningBar");
   const nowRunningText = document.getElementById("nowRunningText");
   const nowProgressFill = document.getElementById("nowProgressFill");
-
-  const kpiGrid = document.getElementById("kpiGrid");
   const sortBadge = document.getElementById("sortBadge");
   const resultsTableBody = document.getElementById("resultsTableBody");
   const contextSwitchList = document.getElementById("contextSwitchList");
@@ -125,43 +124,54 @@
   const speedSlider = document.getElementById("speedSlider");
   const animClock = document.getElementById("animClock");
 
-  const compareSection = document.getElementById("compareSection");
-  const bestVerdictBadge = document.getElementById("bestVerdictBadge");
+  const bestVerdictTitle = document.getElementById("bestVerdictTitle");
+  const bestVerdictReason = document.getElementById("bestVerdictReason");
+  const rerunCompareBtn = document.getElementById("rerunCompareBtn");
   const compareTableBody = document.getElementById("compareTableBody");
   const compareCanvas = document.getElementById("compareCanvas");
   const chartTitle = document.getElementById("chartTitle");
   const chartTabs = document.getElementById("chartTabs");
-
-  const toggleDsBtn = document.getElementById("toggleDsBtn");
-  const dsPanel = document.getElementById("dsPanel");
   const toastEl = document.getElementById("toast");
 
-  /* ---------------- Utilities ---------------- */
-  function escapeAttr(str) {
-    return String(str).replace(/&/g, "&amp;").replace(/"/g, "&quot;").replace(/</g, "&lt;");
-  }
-
-  function escapeHtml(str) {
-    return String(str).replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;");
-  }
+  /* ---------------- Helpers ---------------- */
+  const escAttr = (s) => String(s).replace(/&/g, "&amp;").replace(/"/g, "&quot;").replace(/</g, "&lt;");
+  const escHtml = (s) => String(s).replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;");
 
   function showToast(msg) {
     toastEl.textContent = msg;
     toastEl.classList.remove("hidden");
     clearTimeout(toastTimer);
-    toastTimer = setTimeout(() => toastEl.classList.add("hidden"), 2200);
+    toastTimer = setTimeout(() => toastEl.classList.add("hidden"), 2000);
   }
 
   function showError(msg) {
     validationBox.textContent = msg;
     validationBox.classList.remove("hidden");
-    validationBox.scrollIntoView({ behavior: "smooth", block: "nearest" });
   }
-
   function hideError() {
     validationBox.textContent = "";
     validationBox.classList.add("hidden");
   }
+
+  /* ---------------- View Switcher ---------------- */
+  function switchView(name) {
+    viewTabs.querySelectorAll(".view-tab").forEach((t) => {
+      t.classList.toggle("active", t.dataset.view === name);
+    });
+    document.querySelectorAll(".view-pane").forEach((pane) => {
+      const active = pane.id === `view-${name}`;
+      pane.classList.toggle("hidden", !active);
+      pane.classList.toggle("active", active);
+    });
+    if (name === "compare") {
+      if (backendMode !== "none") runComparison();
+      else if (lastCompareResult) drawCompareChart(lastCompareResult);
+    }
+  }
+
+  viewTabs.querySelectorAll(".view-tab").forEach((tab) => {
+    tab.addEventListener("click", () => switchView(tab.dataset.view));
+  });
 
   /* ---------------- Theme ---------------- */
   function applyTheme(theme) {
@@ -169,25 +179,16 @@
     themeIconSun.classList.toggle("hidden", theme === "light");
     themeIconMoon.classList.toggle("hidden", theme === "dark");
     localStorage.setItem("cpu_sim_theme", theme);
-    if (lastCompareResult) {
-      drawCompareChart(lastCompareResult);
-    }
+    if (lastCompareResult) drawCompareChart(lastCompareResult);
   }
 
   themeToggle.addEventListener("click", () => {
     const cur = document.documentElement.getAttribute("data-theme") || "dark";
     applyTheme(cur === "dark" ? "light" : "dark");
   });
-
   applyTheme(localStorage.getItem("cpu_sim_theme") || "dark");
 
-  /* ---------------- Toggle DS Architecture Panel ---------------- */
-  toggleDsBtn.addEventListener("click", () => {
-    const hidden = dsPanel.classList.toggle("hidden");
-    toggleDsBtn.textContent = hidden ? "Expand" : "Collapse";
-  });
-
-  /* ---------------- Backend Init ---------------- */
+  /* ---------------- Backend ---------------- */
   async function initBackend() {
     if (typeof window.createSchedulerModule === "function") {
       try {
@@ -195,272 +196,249 @@
         wasmRun = wasmModule.cwrap("run_simulation", "number", ["string"]);
         wasmFree = wasmModule.cwrap("free_result", null, ["number"]);
         backendMode = "wasm";
-        statusText.textContent = "C Core Ready (WASM)";
-        backendStatus.className = "status-pill status-ok";
-        // Auto-run initial sample simulation for instant dashboard view
-        executeSimulation(false);
+        engineLabel.textContent = "C Engine Ready";
+        backendStatus.className = "engine-badge status-ok";
+        executeSimulation();
         return;
       } catch (err) {
-        console.warn("WASM init failed, trying fallback server:", err);
+        console.warn("WASM init failed:", err);
       }
     }
-
     if (window.location.protocol.startsWith("http")) {
       backendMode = "server";
-      statusText.textContent = "Fallback API mode";
-      backendStatus.className = "status-pill";
+      engineLabel.textContent = "API Fallback";
+      backendStatus.className = "engine-badge";
       return;
     }
-
     backendMode = "none";
-    statusText.textContent = "WASM module not found";
-    backendStatus.className = "status-pill status-err";
+    engineLabel.textContent = "No WASM";
+    backendStatus.className = "engine-badge status-err";
   }
 
   async function callSimulator(payload) {
-    const jsonStr = JSON.stringify(payload);
+    const str = JSON.stringify(payload);
     if (backendMode === "wasm" && wasmModule && wasmRun) {
-      const ptr = wasmRun(jsonStr);
-      const outStr = wasmModule.UTF8ToString(ptr);
+      const ptr = wasmRun(str);
+      const out = wasmModule.UTF8ToString(ptr);
       wasmFree(ptr);
-      return JSON.parse(outStr);
+      return JSON.parse(out);
     }
     if (backendMode === "server") {
       const resp = await fetch("/api/simulate", {
         method: "POST",
         headers: { "Content-Type": "application/json" },
-        body: jsonStr
+        body: str
       });
       return await resp.json();
     }
-    return {
-      ok: false,
-      error: "C backend not loaded. Build scheduler.wasm with 'make wasm' or run the Express fallback."
-    };
+    return { ok: false, error: "C/WebAssembly engine not loaded." };
   }
 
-  /* ---------------- Process Rows & Presets ---------------- */
-  function updateProcessCount() {
-    const count = processRows.querySelectorAll("tr").length;
-    processCountBadge.textContent = `${count} ${count === 1 ? "process" : "processes"} configured`;
+  /* ---------------- Workload Table ---------------- */
+  function updateWorkloadSummary() {
+    const rows = Array.from(processRows.querySelectorAll("tr"));
+    let totalBurst = 0;
+    rows.forEach((tr) => {
+      const bt = parseInt(tr.querySelector(".inp-bt").value, 10);
+      if (bt > 0) totalBurst += bt;
+    });
+    workloadSummary.textContent = `${rows.length} ${rows.length === 1 ? "process" : "processes"} · ${totalBurst}u total burst`;
   }
 
   function refreshRowDots() {
-    const rows = processRows.querySelectorAll("tr");
-    rows.forEach((tr, idx) => {
-      const dot = tr.querySelector(".pid-color-dot");
-      if (dot) dot.style.background = PALETTE[idx % PALETTE.length];
+    processRows.querySelectorAll("tr").forEach((tr, i) => {
+      const dot = tr.querySelector(".pid-dot");
+      if (dot) dot.style.background = PALETTE[i % PALETTE.length];
     });
   }
 
   function createRow(pid = "", arrival = 0, burst = 1, priority = 1) {
     const tr = document.createElement("tr");
-    const idx = processRows.querySelectorAll("tr").length;
-    const color = PALETTE[idx % PALETTE.length];
+    const color = PALETTE[processRows.querySelectorAll("tr").length % PALETTE.length];
     tr.innerHTML = `
       <td>
-        <div class="pid-input-wrap">
-          <span class="pid-color-dot" style="background:${color}"></span>
-          <input type="text" class="inp-pid" value="${escapeAttr(pid)}" placeholder="P1" />
+        <div class="pid-wrap">
+          <span class="pid-dot" style="background:${color}"></span>
+          <input type="text" class="inp-pid" value="${escAttr(pid)}" placeholder="P1" />
         </div>
       </td>
       <td><input type="number" class="inp-at" value="${arrival}" min="0" step="1" /></td>
       <td><input type="number" class="inp-bt" value="${burst}" min="1" step="1" /></td>
       <td><input type="number" class="inp-pr" value="${priority}" min="0" step="1" /></td>
-      <td class="col-action">
-        <button type="button" class="btn-remove" title="Remove process" aria-label="Remove process">
-          <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round"><path d="M18 6L6 18M6 6l12 12"/></svg>
+      <td>
+        <button type="button" class="btn-remove" title="Remove" aria-label="Remove process">
+          <svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round"><path d="M18 6L6 18M6 6l12 12"/></svg>
         </button>
       </td>
     `;
     tr.querySelector(".btn-remove").addEventListener("click", () => {
       tr.remove();
       refreshRowDots();
-      updateProcessCount();
+      updateWorkloadSummary();
     });
+    tr.querySelector(".inp-bt").addEventListener("input", updateWorkloadSummary);
     processRows.appendChild(tr);
-    updateProcessCount();
+    updateWorkloadSummary();
   }
 
-  function loadPreset(key, btnEl) {
+  function loadPreset(key, btn) {
     processRows.innerHTML = "";
     (PRESETS[key] || []).forEach((p) => createRow(p.pid, p.arrival, p.burst, p.priority));
-    document.querySelectorAll(".preset-bar .chip-btn").forEach((b) => b.classList.remove("active-preset"));
-    if (btnEl) btnEl.classList.add("active-preset");
+    document.querySelectorAll(".preset-chip").forEach((c) => c.classList.remove("active"));
+    if (btn) btn.classList.add("active");
     hideError();
   }
 
-  loadSampleBtn.addEventListener("click", () => { loadPreset("sample", loadSampleBtn); if (backendMode !== "none") executeSimulation(false); });
-  presetIdleBtn.addEventListener("click", () => { loadPreset("idle", presetIdleBtn); if (backendMode !== "none") executeSimulation(false); });
-  presetConvoyBtn.addEventListener("click", () => { loadPreset("convoy", presetConvoyBtn); if (backendMode !== "none") executeSimulation(false); });
-  presetTieBtn.addEventListener("click", () => { loadPreset("tie", presetTieBtn); if (backendMode !== "none") executeSimulation(false); });
-
+  loadSampleBtn.addEventListener("click", () => { loadPreset("sample", loadSampleBtn); if (backendMode !== "none") executeSimulation(); });
+  presetIdleBtn.addEventListener("click", () => { loadPreset("idle", presetIdleBtn); if (backendMode !== "none") executeSimulation(); });
+  presetConvoyBtn.addEventListener("click", () => { loadPreset("convoy", presetConvoyBtn); if (backendMode !== "none") executeSimulation(); });
+  presetTieBtn.addEventListener("click", () => { loadPreset("tie", presetTieBtn); if (backendMode !== "none") executeSimulation(); });
   clearRowsBtn.addEventListener("click", () => {
     processRows.innerHTML = "";
-    document.querySelectorAll(".preset-bar .chip-btn").forEach((b) => b.classList.remove("active-preset"));
-    updateProcessCount();
+    document.querySelectorAll(".preset-chip").forEach((c) => c.classList.remove("active"));
     createRow("P1", 0, 4, 1);
   });
-
   addRowBtn.addEventListener("click", () => {
-    const nextNum = processRows.querySelectorAll("tr").length + 1;
-    createRow(`P${nextNum}`, nextNum - 1, 4, 1);
+    const n = processRows.querySelectorAll("tr").length + 1;
+    createRow(`P${n}`, n - 1, 4, 1);
   });
 
   /* ---------------- Algorithm Picker ---------------- */
   function selectAlgorithm(alg) {
     algorithmSelect.value = alg;
-    algGrid.querySelectorAll(".alg-card").forEach((card) => {
-      card.classList.toggle("selected", card.dataset.alg === alg);
+    algGrid.querySelectorAll(".alg-option").forEach((o) => {
+      o.classList.toggle("selected", o.dataset.alg === alg);
     });
-    algHint.textContent = (ALG_META[alg] && ALG_META[alg].hint) || "";
+    algHint.textContent = (ALG_META[alg] && ALG_META[alg].ds) || "";
     quantumGroup.classList.toggle("hidden", alg !== "RR");
   }
 
-  algGrid.querySelectorAll(".alg-card").forEach((card) => {
-    card.addEventListener("click", () => {
-      selectAlgorithm(card.dataset.alg);
-      if (backendMode !== "none" && lastSingleResult) {
-        executeSimulation(false);
-      }
+  algGrid.querySelectorAll(".alg-option").forEach((opt) => {
+    opt.addEventListener("click", () => {
+      selectAlgorithm(opt.dataset.alg);
+      if (backendMode !== "none") executeSimulation();
     });
   });
 
   sortBySelect.addEventListener("change", () => {
-    if (backendMode !== "none" && lastSingleResult) {
-      executeSimulation(false);
-    }
+    if (backendMode !== "none" && lastSingleResult) executeSimulation();
   });
 
   qMinusBtn.addEventListener("click", () => {
-    const v = Math.max(1, (parseInt(quantumInput.value, 10) || 1) - 1);
-    quantumInput.value = String(v);
+    quantumInput.value = String(Math.max(1, (parseInt(quantumInput.value, 10) || 1) - 1));
+    if (backendMode !== "none" && algorithmSelect.value === "RR") executeSimulation();
   });
-
   qPlusBtn.addEventListener("click", () => {
-    const v = (parseInt(quantumInput.value, 10) || 1) + 1;
-    quantumInput.value = String(v);
+    quantumInput.value = String((parseInt(quantumInput.value, 10) || 1) + 1);
+    if (backendMode !== "none" && algorithmSelect.value === "RR") executeSimulation();
   });
 
   /* ---------------- Validation ---------------- */
   function collectProcesses() {
     const rows = Array.from(processRows.querySelectorAll("tr"));
-    if (rows.length === 0) throw new Error("Add at least one process before running.");
-
+    if (rows.length === 0) throw new Error("Add at least one process.");
     const seen = new Set();
-    const processes = [];
+    const list = [];
     for (let i = 0; i < rows.length; i++) {
       const pid = rows[i].querySelector(".inp-pid").value.trim();
-      const atRaw = rows[i].querySelector(".inp-at").value.trim();
-      const btRaw = rows[i].querySelector(".inp-bt").value.trim();
+      const arrival = Number(rows[i].querySelector(".inp-at").value.trim());
+      const burst = Number(rows[i].querySelector(".inp-bt").value.trim());
       const prRaw = rows[i].querySelector(".inp-pr").value.trim();
+      const priority = prRaw === "" ? 0 : Number(prRaw);
 
       if (!pid) throw new Error(`Row ${i + 1}: PID cannot be empty.`);
       if (pid === "IDLE") throw new Error(`Row ${i + 1}: PID "IDLE" is reserved.`);
       if (seen.has(pid)) throw new Error(`Duplicate PID "${pid}" in row ${i + 1}.`);
       seen.add(pid);
 
-      const arrival = Number(atRaw);
-      const burst = Number(btRaw);
-      const priority = prRaw === "" ? 0 : Number(prRaw);
-
-      if (!Number.isInteger(arrival) || arrival < 0) throw new Error(`Process ${pid}: Arrival time must be an integer >= 0.`);
-      if (!Number.isInteger(burst) || burst <= 0) throw new Error(`Process ${pid}: Burst time must be an integer > 0.`);
-      if (!Number.isInteger(priority) || priority < 0) throw new Error(`Process ${pid}: Priority must be an integer >= 0.`);
-      processes.push({ pid, arrival, burst, priority });
+      if (!Number.isInteger(arrival) || arrival < 0) throw new Error(`${pid}: Arrival time must be an integer >= 0.`);
+      if (!Number.isInteger(burst) || burst <= 0) throw new Error(`${pid}: Burst time must be an integer > 0.`);
+      if (!Number.isInteger(priority) || priority < 0) throw new Error(`${pid}: Priority must be an integer >= 0.`);
+      list.push({ pid, arrival, burst, priority });
     }
-    return processes;
+    return list;
   }
 
   function getQuantum(required) {
     const q = Number(quantumInput.value);
     if (required && (!Number.isInteger(q) || q <= 0)) {
-      throw new Error("Round Robin time quantum must be an integer > 0.");
+      throw new Error("Round Robin quantum must be an integer > 0.");
     }
     return Number.isInteger(q) && q > 0 ? q : 2;
   }
 
   function buildColorMap(processes) {
     const map = {};
-    processes.forEach((p, idx) => { map[p.pid] = PALETTE[idx % PALETTE.length]; });
+    processes.forEach((p, i) => { map[p.pid] = PALETTE[i % PALETTE.length]; });
     return map;
   }
 
-  /* ---------------- Run Single Simulation ---------------- */
-  async function executeSimulation(shouldScroll = true) {
+  /* ---------------- Execute Simulation ---------------- */
+  async function executeSimulation() {
     hideError();
     try {
       const processes = collectProcesses();
       const algorithm = algorithmSelect.value;
       const quantum = getQuantum(algorithm === "RR");
       const sort_by = sortBySelect.value;
-
       const res = await callSimulator({ algorithm, quantum, sort_by, processes });
       if (!res || !res.ok) {
         showError((res && res.error) || "Simulation failed.");
         return;
       }
-      renderSingleResult(res, shouldScroll);
+      renderSingleResult(res);
     } catch (err) {
       showError(err.message || "Invalid input.");
     }
   }
 
-  runBtn.addEventListener("click", () => executeSimulation(true));
-
-  /* Keyboard shortcut: Ctrl/Cmd + Enter runs simulation */
+  runBtn.addEventListener("click", executeSimulation);
   document.addEventListener("keydown", (e) => {
     if ((e.ctrlKey || e.metaKey) && e.key === "Enter") {
       e.preventDefault();
-      executeSimulation(true);
+      switchView("simulator");
+      executeSimulation();
     }
   });
 
-  /* ---------------- Render Single Simulation ---------------- */
-  function renderSingleResult(data, shouldScroll) {
+  function renderSingleResult(data) {
     stopAnimation();
     focusedPid = null;
     lastSingleResult = data;
-    resultsSection.classList.remove("hidden");
 
     const meta = ALG_META[data.algorithm] || { label: data.algorithm };
-    resultHeading.textContent = `${meta.label} Results`;
+    resultHeading.textContent = meta.label;
     resultSubheading.textContent =
       data.algorithm === "RR"
-        ? `Quantum = ${data.quantum} · Total Span = ${data.metrics.total_time}u · Busy = ${data.metrics.busy_time}u · Idle = ${data.metrics.idle_time}u`
-        : `Total Span = ${data.metrics.total_time}u · Busy = ${data.metrics.busy_time}u · Idle = ${data.metrics.idle_time}u`;
+        ? `Quantum ${data.quantum} · ${data.metrics.busy_time}u busy · ${data.metrics.idle_time}u idle · ${data.metrics.total_time}u span`
+        : `${data.metrics.busy_time}u busy · ${data.metrics.idle_time}u idle · ${data.metrics.total_time}u total span`;
 
-    // KPI Cards
+    // KPI Strip
     kpiGrid.innerHTML = `
-      <div class="kpi-card" style="--kpi-accent:#6366f1">
+      <div class="kpi-tile" style="--kpi-color: var(--accent)">
         <div class="kpi-label">Avg Waiting</div>
         <div class="kpi-value">${data.averages.waiting.toFixed(2)}</div>
         <div class="kpi-sub">time units</div>
       </div>
-      <div class="kpi-card" style="--kpi-accent:#06b6d4">
+      <div class="kpi-tile">
         <div class="kpi-label">Avg Turnaround</div>
         <div class="kpi-value">${data.averages.turnaround.toFixed(2)}</div>
         <div class="kpi-sub">CT &minus; AT</div>
       </div>
-      <div class="kpi-card" style="--kpi-accent:#8b5cf6">
+      <div class="kpi-tile">
         <div class="kpi-label">Avg Response</div>
         <div class="kpi-value">${data.averages.response.toFixed(2)}</div>
-        <div class="kpi-sub">First run &minus; AT</div>
+        <div class="kpi-sub">first run &minus; AT</div>
       </div>
-      <div class="kpi-card" style="--kpi-accent:#10b981">
-        <div class="kpi-label">CPU Utilization</div>
+      <div class="kpi-tile" style="--kpi-color: var(--win)">
+        <div class="kpi-label">CPU Util.</div>
         <div class="kpi-value">${data.metrics.cpu_utilization.toFixed(1)}%</div>
-        <div class="kpi-sub">${data.metrics.busy_time}/${data.metrics.total_time} busy</div>
+        <div class="kpi-sub">throughput ${data.metrics.throughput.toFixed(3)}</div>
       </div>
-      <div class="kpi-card" style="--kpi-accent:#f59e0b">
-        <div class="kpi-label">Throughput</div>
-        <div class="kpi-value">${data.metrics.throughput.toFixed(4)}</div>
-        <div class="kpi-sub">proc / unit time</div>
-      </div>
-      <div class="kpi-card" style="--kpi-accent:#ec4899">
-        <div class="kpi-label">Context Switches</div>
+      <div class="kpi-tile">
+        <div class="kpi-label">Switches</div>
         <div class="kpi-value">${data.metrics.context_switches}</div>
-        <div class="kpi-sub">Stack entries</div>
+        <div class="kpi-sub">stack events</div>
       </div>
     `;
 
@@ -468,45 +446,45 @@
     renderLegend(data.processes, colorMap, data.metrics.idle_time > 0);
     renderGantt(data.gantt, data.metrics.total_time, colorMap);
 
-    // BST-Sorted Report Table
-    sortBadge.textContent = data.sort_by === "waiting" ? "BST: Waiting Time" : "BST: PID";
+    // Process Metrics with Inline Wait-Time Spark Bar
+    sortBadge.textContent = data.sort_by === "waiting" ? "BST: Waiting" : "BST: PID";
+    const maxWait = Math.max(1, ...data.sorted_report.map((p) => p.waiting));
     resultsTableBody.innerHTML = "";
     data.sorted_report.forEach((p) => {
       const tr = document.createElement("tr");
-      const dotColor = colorMap[p.pid] || "#6366f1";
+      const c = colorMap[p.pid] || "#6366f1";
+      const pct = (p.waiting / maxWait) * 100;
       tr.innerHTML = `
-        <td><span class="legend-swatch" style="display:inline-block;vertical-align:middle;margin-right:8px;background:${dotColor}"></span><strong>${escapeHtml(p.pid)}</strong></td>
+        <td><span class="legend-swatch" style="display:inline-block;vertical-align:middle;margin-right:7px;background:${c}"></span>${escHtml(p.pid)}</td>
         <td>${p.arrival}</td>
         <td>${p.burst}</td>
         <td>${p.priority}</td>
         <td>${p.completion}</td>
         <td>${p.turnaround}</td>
         <td><strong>${p.waiting}</strong></td>
+        <td class="col-bar"><div class="spark-track"><div class="spark-fill" style="width:${pct.toFixed(1)}%;background:${c}"></div></div></td>
         <td>${p.response}</td>
       `;
       resultsTableBody.appendChild(tr);
     });
 
-    // Context-Switch Timeline (Stack)
-    const swCount = (data.context_switches && data.context_switches.length) || 0;
-    switchCountLabel.textContent = `${swCount} ${swCount === 1 ? "switch" : "switches"} recorded`;
+    // Context Switches
+    const swList = data.context_switches || [];
+    switchCountLabel.textContent = `${swList.length} ${swList.length === 1 ? "event" : "events"}`;
     contextSwitchList.innerHTML = "";
-    if (swCount === 0) {
-      contextSwitchList.innerHTML = `<span class="muted small">No context switches occurred.</span>`;
+    if (swList.length === 0) {
+      contextSwitchList.innerHTML = `<span class="panel-sub">No context switches occurred.</span>`;
     } else {
-      data.context_switches.forEach((sw) => {
-        const chip = document.createElement("span");
-        chip.className = "switch-chip";
-        chip.innerHTML = `<span class="sw-time">t=${sw.time}</span> ${escapeHtml(sw.from)} <span class="sw-arrow">&rarr;</span> ${escapeHtml(sw.to)}`;
-        contextSwitchList.appendChild(chip);
+      swList.forEach((sw) => {
+        const el = document.createElement("span");
+        el.className = "sw-node";
+        el.innerHTML = `<span class="sw-t">t=${sw.time}</span> ${escHtml(sw.from)} <span class="sw-arrow">&rarr;</span> ${escHtml(sw.to)}`;
+        contextSwitchList.appendChild(el);
       });
     }
 
     animStep = -1;
     updateAnimHighlight();
-    if (shouldScroll) {
-      resultsSection.scrollIntoView({ behavior: "smooth", block: "nearest" });
-    }
   }
 
   function toggleFocusPid(pid) {
@@ -520,27 +498,27 @@
   function renderLegend(processes, colorMap, hasIdle) {
     ganttLegend.innerHTML = "";
     processes.forEach((p) => {
-      const item = document.createElement("span");
-      item.className = "legend-item";
-      item.dataset.pid = p.pid;
-      item.innerHTML = `<span class="legend-swatch" style="background:${colorMap[p.pid]}"></span>${escapeHtml(p.pid)}`;
-      item.addEventListener("click", () => toggleFocusPid(p.pid));
-      ganttLegend.appendChild(item);
+      const el = document.createElement("span");
+      el.className = "legend-item";
+      el.dataset.pid = p.pid;
+      el.innerHTML = `<span class="legend-swatch" style="background:${colorMap[p.pid]}"></span>${escHtml(p.pid)}`;
+      el.addEventListener("click", () => toggleFocusPid(p.pid));
+      ganttLegend.appendChild(el);
     });
     if (hasIdle) {
-      const item = document.createElement("span");
-      item.className = "legend-item";
-      item.dataset.pid = "IDLE";
-      item.innerHTML = `<span class="legend-swatch" style="background:var(--idle-stripe)"></span>IDLE`;
-      item.addEventListener("click", () => toggleFocusPid("IDLE"));
-      ganttLegend.appendChild(item);
+      const el = document.createElement("span");
+      el.className = "legend-item";
+      el.dataset.pid = "IDLE";
+      el.innerHTML = `<span class="legend-swatch" style="background:var(--idle-b)"></span>IDLE`;
+      el.addEventListener("click", () => toggleFocusPid("IDLE"));
+      ganttLegend.appendChild(el);
     }
   }
 
   function renderGantt(segments, totalTime, colorMap) {
     ganttTrack.innerHTML = "";
     ganttAxis.innerHTML = "";
-    if (!segments || segments.length === 0 || totalTime <= 0) return;
+    if (!segments || !segments.length || totalTime <= 0) return;
 
     const tickSet = new Set([0]);
     segments.forEach((seg, idx) => {
@@ -554,21 +532,17 @@
       block.dataset.pid = seg.pid;
       block.style.flex = `${dur} 0 0%`;
       block.style.minWidth = `${Math.max(pct * 0.4, 28)}px`;
-      if (!isIdle) {
-        block.style.backgroundColor = colorMap[seg.pid] || "#6366f1";
-      }
-      block.innerHTML = `<span>${escapeHtml(seg.pid)}</span><span class="dur">${dur}u</span>`;
+      if (!isIdle) block.style.backgroundColor = colorMap[seg.pid] || "#6366f1";
+      block.innerHTML = `<span>${escHtml(seg.pid)}</span><span class="dur">${dur}u</span>`;
 
       block.addEventListener("click", () => toggleFocusPid(seg.pid));
       block.addEventListener("mousemove", (e) => {
-        ganttTooltip.innerHTML = `<strong>${escapeHtml(seg.pid)}</strong><br/>Window: [${seg.start}, ${seg.end})<br/>Duration: ${dur} unit${dur === 1 ? "" : "s"}`;
-        ganttTooltip.style.left = `${e.clientX + 14}px`;
-        ganttTooltip.style.top = `${e.clientY - 58}px`;
+        ganttTooltip.innerHTML = `<strong>${escHtml(seg.pid)}</strong><br/>[${seg.start}, ${seg.end}) · ${dur} unit${dur === 1 ? "" : "s"}`;
+        ganttTooltip.style.left = `${e.clientX + 12}px`;
+        ganttTooltip.style.top = `${e.clientY - 54}px`;
         ganttTooltip.classList.remove("hidden");
       });
-      block.addEventListener("mouseleave", () => {
-        ganttTooltip.classList.add("hidden");
-      });
+      block.addEventListener("mouseleave", () => ganttTooltip.classList.add("hidden"));
 
       ganttTrack.appendChild(block);
       tickSet.add(seg.end);
@@ -577,23 +551,18 @@
     const ticks = Array.from(tickSet).sort((a, b) => a - b);
     ticks.forEach((t, i) => {
       const el = document.createElement("span");
-      const leftPct = (t / totalTime) * 100;
-      el.className = "axis-tick";
-      if (i === 0) el.classList.add("tick-start");
-      else if (i === ticks.length - 1) el.classList.add("tick-end");
-      el.style.left = `${leftPct}%`;
+      el.className = "axis-tick" + (i === 0 ? " tick-start" : i === ticks.length - 1 ? " tick-end" : "");
+      el.style.left = `${(t / totalTime) * 100}%`;
       el.textContent = String(t);
       ganttAxis.appendChild(el);
     });
   }
 
-  /* ---------------- Gantt Animation ---------------- */
+  /* ---------------- Animation Controls ---------------- */
   function updateAnimHighlight() {
     if (!lastSingleResult) return;
     const total = lastSingleResult.metrics.total_time || 1;
-    const blocks = ganttTrack.querySelectorAll(".gantt-block");
-
-    blocks.forEach((b, idx) => {
+    ganttTrack.querySelectorAll(".gantt-block").forEach((b, idx) => {
       b.classList.remove("dimmed", "active-step");
       const stepDim = animStep >= 0 && idx > animStep;
       const focusDim = focusedPid && b.dataset.pid !== focusedPid;
@@ -608,7 +577,7 @@
       ganttPlayhead.classList.remove("hidden");
       ganttPlayhead.style.left = `${pct}%`;
       nowRunningBar.classList.remove("hidden");
-      nowRunningText.textContent = `Step ${animStep + 1}/${lastSingleResult.gantt.length}: ${seg.pid} [${seg.start} → ${seg.end}]`;
+      nowRunningText.textContent = `Step ${animStep + 1}/${lastSingleResult.gantt.length} · ${seg.pid} [${seg.start} → ${seg.end}]`;
       nowProgressFill.style.width = `${pct}%`;
     } else {
       animClock.textContent = `t = ${lastSingleResult.metrics.total_time}`;
@@ -618,18 +587,14 @@
   }
 
   function stopAnimation() {
-    if (animTimer) {
-      clearInterval(animTimer);
-      animTimer = null;
-    }
+    if (animTimer) { clearInterval(animTimer); animTimer = null; }
     isPlaying = false;
     playPauseBtn.textContent = "Play";
   }
 
   playPauseBtn.addEventListener("click", () => {
-    if (!lastSingleResult || lastSingleResult.gantt.length === 0) return;
+    if (!lastSingleResult || !lastSingleResult.gantt.length) return;
     if (isPlaying) { stopAnimation(); return; }
-
     if (animStep < 0 || animStep >= lastSingleResult.gantt.length - 1) animStep = 0;
     isPlaying = true;
     playPauseBtn.textContent = "Pause";
@@ -637,10 +602,7 @@
 
     const intervalMs = 1350 - Number(speedSlider.value);
     animTimer = setInterval(() => {
-      if (animStep >= lastSingleResult.gantt.length - 1) {
-        stopAnimation();
-        return;
-      }
+      if (animStep >= lastSingleResult.gantt.length - 1) { stopAnimation(); return; }
       animStep++;
       updateAnimHighlight();
     }, intervalMs);
@@ -649,23 +611,18 @@
   stepBackBtn.addEventListener("click", () => {
     if (!lastSingleResult || !lastSingleResult.gantt.length) return;
     stopAnimation();
-    if (animStep < 0) animStep = lastSingleResult.gantt.length - 1;
-    else animStep = Math.max(0, animStep - 1);
+    animStep = animStep < 0 ? lastSingleResult.gantt.length - 1 : Math.max(0, animStep - 1);
     updateAnimHighlight();
   });
-
   stepFwdBtn.addEventListener("click", () => {
     if (!lastSingleResult || !lastSingleResult.gantt.length) return;
     stopAnimation();
-    if (animStep < 0) animStep = 0;
-    else animStep = Math.min(lastSingleResult.gantt.length - 1, animStep + 1);
+    animStep = animStep < 0 ? 0 : Math.min(lastSingleResult.gantt.length - 1, animStep + 1);
     updateAnimHighlight();
   });
-
   speedSlider.addEventListener("input", () => {
     if (isPlaying) { stopAnimation(); playPauseBtn.click(); }
   });
-
   resetAnimBtn.addEventListener("click", () => {
     stopAnimation();
     focusedPid = null;
@@ -674,35 +631,34 @@
     updateAnimHighlight();
   });
 
-  /* ---------------- Export JSON / CSV ---------------- */
+  /* ---------------- Export ---------------- */
   copyJsonBtn.addEventListener("click", async () => {
     if (!lastSingleResult) return;
     try {
       await navigator.clipboard.writeText(JSON.stringify(lastSingleResult, null, 2));
-      showToast("Copied C simulation JSON to clipboard");
+      showToast("Copied JSON to clipboard");
     } catch {
-      showToast("Could not access clipboard");
+      showToast("Clipboard permission denied");
     }
   });
 
   exportCsvBtn.addEventListener("click", () => {
     if (!lastSingleResult) return;
-    const header = "PID,Arrival,Burst,Priority,Completion,Turnaround,Waiting,Response\n";
-    const rows = lastSingleResult.sorted_report
+    const head = "PID,Arrival,Burst,Priority,Completion,Turnaround,Waiting,Response\n";
+    const body = lastSingleResult.sorted_report
       .map((p) => `${p.pid},${p.arrival},${p.burst},${p.priority},${p.completion},${p.turnaround},${p.waiting},${p.response}`)
       .join("\n");
-    const blob = new Blob([header + rows], { type: "text/csv;charset=utf-8;" });
-    const url = URL.createObjectURL(blob);
+    const url = URL.createObjectURL(new Blob([head + body], { type: "text/csv;charset=utf-8;" }));
     const a = document.createElement("a");
     a.href = url;
-    a.download = `cpu-schedule-${lastSingleResult.algorithm.toLowerCase()}.csv`;
+    a.download = `schedule-${lastSingleResult.algorithm.toLowerCase()}.csv`;
     a.click();
     URL.revokeObjectURL(url);
-    showToast("Exported CSV report");
+    showToast("CSV report downloaded");
   });
 
-  /* ---------------- Compare All Algorithms ---------------- */
-  compareBtn.addEventListener("click", async () => {
+  /* ---------------- Compare All View ---------------- */
+  async function runComparison() {
     hideError();
     try {
       const processes = collectProcesses();
@@ -716,12 +672,17 @@
     } catch (err) {
       showError(err.message || "Invalid input.");
     }
-  });
+  }
 
-  chartTabs.querySelectorAll(".chart-tab").forEach((tab) => {
+  compareBtn.addEventListener("click", () => {
+    switchView("compare");
+  });
+  rerunCompareBtn.addEventListener("click", runComparison);
+
+  chartTabs.querySelectorAll(".seg-tab").forEach((tab) => {
     tab.addEventListener("click", () => {
       activeChartMetric = tab.dataset.metric;
-      chartTabs.querySelectorAll(".chart-tab").forEach((t) => t.classList.remove("active"));
+      chartTabs.querySelectorAll(".seg-tab").forEach((t) => t.classList.remove("active"));
       tab.classList.add("active");
       if (lastCompareResult) drawCompareChart(lastCompareResult);
     });
@@ -729,11 +690,9 @@
 
   function renderComparison(data) {
     lastCompareResult = data;
-    compareSection.classList.remove("hidden");
-
     const bestLabel = (ALG_META[data.best_algorithm] && ALG_META[data.best_algorithm].label) || data.best_algorithm;
-    bestVerdictBadge.textContent = `★ Best: ${bestLabel}`;
-    bestVerdictBadge.title = data.best_reason || "";
+    bestVerdictTitle.textContent = `${bestLabel} wins this workload`;
+    bestVerdictReason.textContent = data.best_reason || "Lowest average waiting time.";
 
     compareTableBody.innerHTML = "";
     data.results.forEach((r) => {
@@ -742,29 +701,29 @@
       if (isBest) tr.classList.add("best-row");
       const label = (ALG_META[r.algorithm] && ALG_META[r.algorithm].label) || r.algorithm;
       tr.innerHTML = `
-        <td>${escapeHtml(label)}${isBest ? " ★" : ""}</td>
+        <td>${escHtml(label)}${isBest ? " ★" : ""}</td>
         <td>${r.avg_waiting.toFixed(2)}</td>
         <td>${r.avg_turnaround.toFixed(2)}</td>
         <td>${r.avg_response.toFixed(2)}</td>
         <td>${r.cpu_utilization.toFixed(1)}%</td>
-        <td>${r.throughput.toFixed(4)}</td>
+        <td>${r.throughput.toFixed(3)}</td>
         <td>${r.context_switches}</td>
       `;
       compareTableBody.appendChild(tr);
     });
 
     drawCompareChart(data);
-    compareSection.scrollIntoView({ behavior: "smooth", block: "nearest" });
   }
 
   function drawCompareChart(data) {
     const meta = METRIC_META[activeChartMetric] || METRIC_META.avg_waiting;
     chartTitle.textContent = meta.title;
 
-    // HiDPI scaling for razor-sharp bars & text
     const dpr = Math.min(window.devicePixelRatio || 1, 2);
-    const cssW = compareCanvas.parentElement.clientWidth || 600;
-    const cssH = 290;
+    const cssW = compareCanvas.parentElement.clientWidth || 620;
+    const cssH = 300;
+    if (cssW <= 0) return;
+
     compareCanvas.width = Math.round(cssW * dpr);
     compareCanvas.height = Math.round(cssH * dpr);
     compareCanvas.style.height = `${cssH}px`;
@@ -772,27 +731,22 @@
     const ctx = compareCanvas.getContext("2d");
     ctx.scale(dpr, dpr);
 
-    const styles = getComputedStyle(document.documentElement);
-    const textColor = styles.getPropertyValue("--text").trim() || "#0f172a";
-    const mutedColor = styles.getPropertyValue("--muted").trim() || "#64748b";
-    const borderColor = styles.getPropertyValue("--border").trim() || "#e2e8f0";
-    const barColor = styles.getPropertyValue("--primary").trim() || "#6366f1";
-    const bestColor = "#10b981";
+    const cs = getComputedStyle(document.documentElement);
+    const textColor = cs.getPropertyValue("--text").trim() || "#eef1f8";
+    const mutedColor = cs.getPropertyValue("--muted").trim() || "#7f8ba8";
+    const borderColor = cs.getPropertyValue("--border").trim() || "#1e2840";
+    const barColor = cs.getPropertyValue("--accent").trim() || "#6366f1";
+    const winColor = cs.getPropertyValue("--win").trim() || "#10b981";
 
     ctx.clearRect(0, 0, cssW, cssH);
-
-    const padLeft = 46;
-    const padRight = 16;
-    const padTop = 30;
-    const padBottom = 52;
-    const plotW = cssW - padLeft - padRight;
-    const plotH = cssH - padTop - padBottom;
+    const padL = 44, padR = 14, padT = 28, padB = 48;
+    const plotW = cssW - padL - padR;
+    const plotH = cssH - padT - padB;
 
     const values = data.results.map((r) => Number(r[activeChartMetric] || 0));
     const minVal = Math.min(...values);
     const maxVal = Math.max(1, ...values) * 1.18;
 
-    // Horizontal grid lines
     ctx.strokeStyle = borderColor;
     ctx.lineWidth = 1;
     ctx.fillStyle = mutedColor;
@@ -802,56 +756,51 @@
 
     for (let i = 0; i <= 4; i++) {
       const val = (maxVal / 4) * i;
-      const y = padTop + plotH - (val / maxVal) * plotH;
+      const y = padT + plotH - (val / maxVal) * plotH;
       ctx.beginPath();
-      ctx.moveTo(padLeft, y);
-      ctx.lineTo(padLeft + plotW, y);
+      ctx.moveTo(padL, y);
+      ctx.lineTo(padL + plotW, y);
       ctx.stroke();
-      ctx.fillText(meta.decimals === 0 ? val.toFixed(0) : val.toFixed(1), padLeft - 8, y);
+      ctx.fillText(meta.decimals === 0 ? val.toFixed(0) : val.toFixed(1), padL - 8, y);
     }
 
-    // Bars
     const n = data.results.length;
     const slotW = plotW / n;
-    const barW = Math.min(54, slotW * 0.62);
+    const barW = Math.min(54, slotW * 0.6);
 
     data.results.forEach((r, i) => {
       const val = values[i];
-      const barH = Math.max(3, (val / maxVal) * plotH);
-      const x = padLeft + i * slotW + (slotW - barW) / 2;
-      const y = padTop + plotH - barH;
-      const isWinner =
-        activeChartMetric === "avg_waiting"
-          ? r.algorithm === data.best_algorithm
-          : Math.abs(val - minVal) < 1e-9;
+      const barH = Math.max(4, (val / maxVal) * plotH);
+      const x = padL + i * slotW + (slotW - barW) / 2;
+      const y = padT + plotH - barH;
+      const isWin = activeChartMetric === "avg_waiting"
+        ? r.algorithm === data.best_algorithm
+        : Math.abs(val - minVal) < 1e-9;
 
-      ctx.fillStyle = isWinner ? bestColor : barColor;
+      ctx.fillStyle = isWin ? winColor : barColor;
       ctx.beginPath();
-      if (typeof ctx.roundRect === "function") {
-        ctx.roundRect(x, y, barW, barH, [7, 7, 2, 2]);
-      } else {
-        ctx.rect(x, y, barW, barH);
-      }
+      if (typeof ctx.roundRect === "function") ctx.roundRect(x, y, barW, barH, [7, 7, 2, 2]);
+      else ctx.rect(x, y, barW, barH);
       ctx.fill();
 
-      // Value label
-      ctx.fillStyle = isWinner ? bestColor : textColor;
+      ctx.fillStyle = isWin ? winColor : textColor;
       ctx.font = "700 11px 'JetBrains Mono', monospace";
       ctx.textAlign = "center";
       ctx.textBaseline = "bottom";
       ctx.fillText(val.toFixed(meta.decimals), x + barW / 2, y - 5);
 
-      // X-axis label
       ctx.fillStyle = mutedColor;
       ctx.font = "600 10.5px Inter, sans-serif";
       ctx.textBaseline = "top";
       const label = (ALG_META[r.algorithm] && ALG_META[r.algorithm].label) || r.algorithm;
-      ctx.fillText(label, x + barW / 2, padTop + plotH + 10);
+      ctx.fillText(label, x + barW / 2, padT + plotH + 10);
     });
   }
 
   window.addEventListener("resize", () => {
-    if (lastCompareResult) drawCompareChart(lastCompareResult);
+    if (lastCompareResult && !document.getElementById("view-compare").classList.contains("hidden")) {
+      drawCompareChart(lastCompareResult);
+    }
   });
 
   /* ---------------- Boot ---------------- */

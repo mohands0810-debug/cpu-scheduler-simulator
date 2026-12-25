@@ -3,403 +3,416 @@
 <head>
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
-  <title>CPU Scheduler Simulator · C11 + WebAssembly</title>
+  <title>CPU Scheduler Simulator</title>
   <link rel="preconnect" href="https://fonts.googleapis.com" />
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
-  <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800&family=JetBrains+Mono:wght@500;600;700&display=swap" rel="stylesheet" />
+  <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800&family=JetBrains+Mono:wght@400;500;600;700&display=swap" rel="stylesheet" />
   <link rel="stylesheet" href="style.css" />
 </head>
 <body>
-  <div class="bg-glow" aria-hidden="true"></div>
+  <div class="ambient" aria-hidden="true"></div>
 
-  <!-- Sticky Header -->
+  <!-- Minimal Glass Header -->
   <header class="topbar">
     <div class="container topbar-inner">
       <div class="brand">
-        <div class="brand-logo" aria-hidden="true">
-          <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round">
-            <rect x="4" y="4" width="16" height="16" rx="2"></rect>
-            <rect x="9" y="9" width="6" height="6"></rect>
+        <div class="brand-mark" aria-hidden="true">
+          <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round">
+            <rect x="4" y="4" width="16" height="16" rx="3"></rect>
+            <rect x="9" y="9" width="6" height="6" rx="1"></rect>
             <path d="M9 1v3M15 1v3M9 20v3M15 20v3M20 9h3M20 14h3M1 9h3M1 14h3"></path>
           </svg>
         </div>
-        <div>
-          <div class="brand-title-row">
-            <h1>CPU Scheduler Simulator</h1>
-            <span class="brand-badge">C11 &middot; WASM</span>
+        <div class="brand-copy">
+          <div class="brand-row">
+            <h1>CPU Scheduler</h1>
+            <span class="pill-tag">C11 &middot; WASM</span>
           </div>
-          <p class="subtitle">Pure C data structures running natively in your browser &middot; VTU 3rd-Sem DS Project</p>
+          <p>Interactive OS scheduling workbench</p>
         </div>
       </div>
 
-      <div class="topbar-actions">
-        <span id="backendStatus" class="status-pill status-loading">
-          <span class="status-dot"></span>
-          <span class="status-text">Initializing C engine&hellip;</span>
+      <!-- Segmented View Switcher (Single-focus UX) -->
+      <nav class="view-tabs" id="viewTabs" aria-label="Workspace views">
+        <button type="button" class="view-tab active" data-view="simulator">
+          <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round"><rect x="3" y="4" width="18" height="16" rx="2"/><path d="M3 10h18M9 10v10"/></svg>
+          Simulator
+        </button>
+        <button type="button" class="view-tab" data-view="compare">
+          <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round"><path d="M18 20V10M12 20V4M6 20v-6"/></svg>
+          Compare All
+        </button>
+        <button type="button" class="view-tab" data-view="structures">
+          <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round"><ellipse cx="12" cy="5" rx="9" ry="3"/><path d="M21 12c0 1.66-4 3-9 3s-9-1.34-9-3"/><path d="M3 5v14c0 1.66 4 3 9 3s9-1.34 9-3V5"/></svg>
+          Data Structures
+        </button>
+      </nav>
+
+      <div class="topbar-right">
+        <span id="backendStatus" class="engine-badge" title="Pure C11 WebAssembly Engine">
+          <span class="engine-dot"></span>
+          <span class="engine-label">Loading&hellip;</span>
         </span>
-        <button id="themeToggle" class="icon-btn" type="button" title="Toggle light / dark theme" aria-label="Toggle theme">
-          <svg id="themeIconSun" width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
-            <circle cx="12" cy="12" r="4"></circle>
-            <path d="M12 2v2M12 20v2M4.93 4.93l1.41 1.41M17.66 17.66l1.41 1.41M2 12h2M20 12h2M6.34 17.66l-1.41 1.41M19.07 4.93l-1.41 1.41"></path>
-          </svg>
-          <svg id="themeIconMoon" class="hidden" width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
-            <path d="M21 12.79A9 9 0 1 1 11.21 3 7 7 0 0 0 21 12.79z"></path>
-          </svg>
+        <button id="themeToggle" class="icon-btn" type="button" title="Toggle theme" aria-label="Toggle theme">
+          <svg id="themeIconSun" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><circle cx="12" cy="12" r="4"/><path d="M12 2v2M12 20v2M4.93 4.93l1.41 1.41M17.66 17.66l1.41 1.41M2 12h2M20 12h2M6.34 17.66l-1.41 1.41M19.07 4.93l-1.41 1.41"/></svg>
+          <svg id="themeIconMoon" class="hidden" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><path d="M21 12.79A9 9 0 1 1 11.21 3 7 7 0 0 0 21 12.79z"/></svg>
         </button>
       </div>
     </div>
   </header>
 
-  <main class="container main-stack">
-    <!-- Toast Banner -->
-    <div id="validationBox" class="alert alert-error hidden" role="alert"></div>
+  <main class="container workspace">
+    <!-- Inline Validation Banner -->
+    <div id="validationBox" class="banner-error hidden" role="alert"></div>
 
-    <!-- Step 1: Workload & Algorithm Workbench -->
-    <section class="card card-elevated">
-      <div class="card-header">
-        <div>
-          <div class="step-label">STEP 01</div>
-          <h2>Configure Workload &amp; Algorithm</h2>
-        </div>
-        <div class="preset-bar">
-          <span class="preset-caption">Presets:</span>
-          <button id="loadSampleBtn" class="chip-btn active-preset" type="button">Sample</button>
-          <button id="presetIdleBtn" class="chip-btn" type="button">Idle Gaps</button>
-          <button id="presetConvoyBtn" class="chip-btn" type="button">Convoy Effect</button>
-          <button id="presetTieBtn" class="chip-btn" type="button">Tie-Break</button>
-          <button id="clearRowsBtn" class="chip-btn chip-danger" type="button">Clear</button>
-        </div>
-      </div>
-
-      <!-- Process Input Table -->
-      <div class="table-wrap table-input-wrap">
-        <table class="data-table" id="inputTable">
-          <thead>
-            <tr>
-              <th style="width:22%">Process ID</th>
-              <th style="width:22%">Arrival Time <span class="th-unit">(AT)</span></th>
-              <th style="width:22%">Burst Time <span class="th-unit">(BT)</span></th>
-              <th style="width:24%">Priority <span class="th-unit">(0 = highest)</span></th>
-              <th class="col-action"></th>
-            </tr>
-          </thead>
-          <tbody id="processRows"></tbody>
-        </table>
-      </div>
-
-      <div class="table-footer">
-        <button id="addRowBtn" class="btn btn-secondary btn-sm" type="button">
-          <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round"><path d="M12 5v14M5 12h14"/></svg>
-          Add Process
-        </button>
-        <span id="processCountBadge" class="muted small">4 processes configured</span>
-      </div>
-
-      <!-- Visual Algorithm Picker -->
-      <div class="alg-picker-wrap">
-        <div class="alg-picker-label">
-          <span>Scheduling Algorithm</span>
-          <span id="algHint" class="alg-hint">Uses Circular Array Queue (FIFO)</span>
-        </div>
-        <div class="alg-grid" id="algGrid" role="radiogroup" aria-label="Scheduling Algorithm">
-          <button type="button" class="alg-card selected" data-alg="FCFS">
-            <div class="alg-card-top">
-              <span class="alg-name">FCFS</span>
-              <span class="alg-ds">Queue</span>
+    <!-- ===================== VIEW 1: SIMULATOR ===================== -->
+    <div id="view-simulator" class="view-pane active">
+      <div class="split-layout">
+        <!-- Left Rail: Workload Configurator -->
+        <aside class="panel panel-input">
+          <div class="panel-head">
+            <div>
+              <h2>Workload</h2>
+              <p class="panel-sub" id="workloadSummary">4 processes &middot; 22u total burst</p>
             </div>
-            <span class="alg-desc">First-Come, First-Served</span>
-          </button>
-          <button type="button" class="alg-card" data-alg="SJF">
-            <div class="alg-card-top">
-              <span class="alg-name">SJF</span>
-              <span class="alg-ds">Min-Heap</span>
-            </div>
-            <span class="alg-desc">Shortest Job First (NP)</span>
-          </button>
-          <button type="button" class="alg-card" data-alg="SRTF">
-            <div class="alg-card-top">
-              <span class="alg-name">SRTF</span>
-              <span class="alg-ds">Min-Heap</span>
-            </div>
-            <span class="alg-desc">Shortest Remaining (P)</span>
-          </button>
-          <button type="button" class="alg-card" data-alg="PRIORITY_NP">
-            <div class="alg-card-top">
-              <span class="alg-name">Priority</span>
-              <span class="alg-ds">Min-Heap</span>
-            </div>
-            <span class="alg-desc">Non-Preemptive</span>
-          </button>
-          <button type="button" class="alg-card" data-alg="PRIORITY_P">
-            <div class="alg-card-top">
-              <span class="alg-name">Priority</span>
-              <span class="alg-ds">Min-Heap</span>
-            </div>
-            <span class="alg-desc">Preemptive</span>
-          </button>
-          <button type="button" class="alg-card" data-alg="RR">
-            <div class="alg-card-top">
-              <span class="alg-name">Round Robin</span>
-              <span class="alg-ds">Queue</span>
-            </div>
-            <span class="alg-desc">Time-sliced (Quantum)</span>
-          </button>
-        </div>
-        <!-- Hidden native select kept synced for accessibility/testing -->
-        <select id="algorithmSelect" class="sr-only" aria-hidden="true" tabindex="-1">
-          <option value="FCFS">FCFS</option>
-          <option value="SJF">SJF</option>
-          <option value="SRTF">SRTF</option>
-          <option value="PRIORITY_NP">PRIORITY_NP</option>
-          <option value="PRIORITY_P">PRIORITY_P</option>
-          <option value="RR">RR</option>
-        </select>
-      </div>
-
-      <!-- Action Bar -->
-      <div class="controls-bar">
-        <div class="control-group hidden" id="quantumGroup">
-          <label for="quantumInput">Time Quantum</label>
-          <div class="stepper">
-            <button type="button" id="qMinusBtn" class="stepper-btn" aria-label="Decrease quantum">&minus;</button>
-            <input id="quantumInput" type="number" min="1" step="1" value="2" />
-            <button type="button" id="qPlusBtn" class="stepper-btn" aria-label="Increase quantum">+</button>
+            <button id="addRowBtn" class="btn-soft-sm" type="button">+ Add</button>
           </div>
-        </div>
 
-        <div class="control-group">
-          <label for="sortBySelect">Report Sort Order (C BST)</label>
-          <select id="sortBySelect">
-            <option value="pid">Ascending by PID</option>
-            <option value="waiting">Ascending by Waiting Time</option>
-          </select>
-        </div>
+          <div class="preset-row" aria-label="Workload presets">
+            <button id="loadSampleBtn" class="preset-chip active" type="button">Sample</button>
+            <button id="presetIdleBtn" class="preset-chip" type="button">Idle Gaps</button>
+            <button id="presetConvoyBtn" class="preset-chip" type="button">Convoy</button>
+            <button id="presetTieBtn" class="preset-chip" type="button">Tie-Break</button>
+            <button id="clearRowsBtn" class="preset-chip chip-quiet" type="button">Clear</button>
+          </div>
 
-        <div class="control-buttons">
-          <button id="runBtn" class="btn btn-primary btn-lg" type="button">
-            <svg width="15" height="15" viewBox="0 0 24 24" fill="currentColor"><path d="M8 5v14l11-7z"/></svg>
-            Run Simulation
-          </button>
-          <button id="compareBtn" class="btn btn-accent btn-lg" type="button">
-            <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round"><path d="M18 20V10M12 20V4M6 20v-6"/></svg>
-            Compare All
-          </button>
-        </div>
-      </div>
-    </section>
+          <div class="input-list-wrap">
+            <table class="proc-table" id="inputTable">
+              <thead>
+                <tr>
+                  <th>PID</th>
+                  <th title="Arrival Time">AT</th>
+                  <th title="Burst Time">BT</th>
+                  <th title="Priority (lower = higher)">PR</th>
+                  <th></th>
+                </tr>
+              </thead>
+              <tbody id="processRows"></tbody>
+            </table>
+          </div>
 
-    <!-- Step 2: Single Simulation Dashboard -->
-    <section id="resultsSection" class="card card-elevated hidden">
-      <div class="card-header">
-        <div>
-          <div class="step-label">STEP 02</div>
-          <h2 id="resultHeading">Simulation Results</h2>
-          <p id="resultSubheading" class="muted small"></p>
-        </div>
-        <div class="header-actions">
-          <button id="copyJsonBtn" class="btn btn-ghost btn-sm" type="button" title="Copy raw JSON output from C core">Copy JSON</button>
-          <button id="exportCsvBtn" class="btn btn-ghost btn-sm" type="button" title="Download metrics table as CSV">Export CSV</button>
-        </div>
-      </div>
+          <div class="divider"></div>
 
-      <!-- KPI Cards -->
-      <div class="kpi-grid" id="kpiGrid"></div>
+          <!-- Algorithm Selector -->
+          <div class="field-block">
+            <div class="field-label-row">
+              <span class="field-label">Algorithm</span>
+              <span id="algHint" class="ds-micro">Queue (FIFO)</span>
+            </div>
+            <div class="alg-grid" id="algGrid" role="radiogroup" aria-label="Scheduling Algorithm">
+              <button type="button" class="alg-option selected" data-alg="FCFS">
+                <span class="alg-title">FCFS</span>
+                <span class="alg-sub">Non-preemptive</span>
+              </button>
+              <button type="button" class="alg-option" data-alg="SJF">
+                <span class="alg-title">SJF</span>
+                <span class="alg-sub">Min burst (NP)</span>
+              </button>
+              <button type="button" class="alg-option" data-alg="SRTF">
+                <span class="alg-title">SRTF</span>
+                <span class="alg-sub">Preemptive</span>
+              </button>
+              <button type="button" class="alg-option" data-alg="PRIORITY_NP">
+                <span class="alg-title">Priority</span>
+                <span class="alg-sub">Non-preemptive</span>
+              </button>
+              <button type="button" class="alg-option" data-alg="PRIORITY_P">
+                <span class="alg-title">Priority</span>
+                <span class="alg-sub">Preemptive</span>
+              </button>
+              <button type="button" class="alg-option" data-alg="RR">
+                <span class="alg-title">Round Robin</span>
+                <span class="alg-sub">Time quantum</span>
+              </button>
+            </div>
+            <select id="algorithmSelect" class="sr-only" aria-hidden="true" tabindex="-1">
+              <option value="FCFS">FCFS</option>
+              <option value="SJF">SJF</option>
+              <option value="SRTF">SRTF</option>
+              <option value="PRIORITY_NP">PRIORITY_NP</option>
+              <option value="PRIORITY_P">PRIORITY_P</option>
+              <option value="RR">RR</option>
+            </select>
+          </div>
 
-      <!-- Interactive Gantt Chart -->
-      <div class="gantt-wrapper">
-        <div class="gantt-topbar">
-          <div class="gantt-legend" id="ganttLegend"></div>
-          <div class="anim-controls">
-            <button id="stepBackBtn" class="icon-btn icon-btn-sm" type="button" title="Previous segment" aria-label="Previous segment">
-              <svg width="14" height="14" viewBox="0 0 24 24" fill="currentColor"><path d="M6 6h2v12H6zm3.5 6l8.5 6V6z"/></svg>
+          <div class="config-row">
+            <div class="field-block hidden" id="quantumGroup">
+              <span class="field-label">Quantum</span>
+              <div class="stepper">
+                <button type="button" id="qMinusBtn" aria-label="Decrease quantum">&minus;</button>
+                <input id="quantumInput" type="number" min="1" step="1" value="2" />
+                <button type="button" id="qPlusBtn" aria-label="Increase quantum">+</button>
+              </div>
+            </div>
+            <div class="field-block flex-1">
+              <span class="field-label">Sort Report (BST)</span>
+              <select id="sortBySelect" class="select-input">
+                <option value="pid">By PID</option>
+                <option value="waiting">By Waiting Time</option>
+              </select>
+            </div>
+          </div>
+
+          <div class="cta-stack">
+            <button id="runBtn" class="btn-primary-full" type="button">
+              <svg width="14" height="14" viewBox="0 0 24 24" fill="currentColor"><path d="M8 5v14l11-7z"/></svg>
+              Run Simulation
+              <kbd class="kbd-hint">Ctrl+↵</kbd>
             </button>
-            <button id="playPauseBtn" class="btn btn-primary btn-sm" type="button">Play</button>
-            <button id="stepFwdBtn" class="icon-btn icon-btn-sm" type="button" title="Next segment" aria-label="Next segment">
-              <svg width="14" height="14" viewBox="0 0 24 24" fill="currentColor"><path d="M16 18h2V6h-2zM6 18l8.5-6L6 6z"/></svg>
+            <button id="compareBtn" class="btn-outline-full" type="button">
+              <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round"><path d="M18 20V10M12 20V4M6 20v-6"/></svg>
+              Compare All 6 Algorithms
             </button>
-            <button id="resetAnimBtn" class="btn btn-ghost btn-sm" type="button">Show All</button>
-            <label class="speed-label" for="speedSlider">
-              <span>Speed</span>
-              <input id="speedSlider" type="range" min="150" max="1200" step="50" value="650" />
-            </label>
-            <span id="animClock" class="clock-pill">t = 0</span>
           </div>
-        </div>
+        </aside>
 
-        <div id="nowRunningBar" class="now-running hidden">
-          <span id="nowRunningText"></span>
-          <div class="now-progress-track">
-            <div id="nowProgressFill" class="now-progress-fill"></div>
-          </div>
-        </div>
-
-        <div class="gantt-scroll">
-          <div class="gantt-track-outer">
-            <div class="gantt-track" id="ganttTrack"></div>
-            <div id="ganttPlayhead" class="gantt-playhead hidden"></div>
-          </div>
-          <div class="gantt-axis" id="ganttAxis"></div>
-        </div>
-        <p class="gantt-tip muted small">Tip: Hover any block for details, or click a process block to highlight all of its runs.</p>
-      </div>
-
-      <!-- Per-Process Metrics Table (BST-sorted report) -->
-      <div class="sub-section">
-        <div class="sub-header">
-          <h3>Per-Process Metrics <span id="sortBadge" class="tag"></span></h3>
-          <span class="muted small formula-hint">TAT = CT &minus; AT &nbsp;&bull;&nbsp; WT = TAT &minus; BT &nbsp;&bull;&nbsp; RT = First Run &minus; AT</span>
-        </div>
-        <div class="table-wrap">
-          <table class="data-table results-table">
-            <thead>
-              <tr>
-                <th>PID</th>
-                <th>AT</th>
-                <th>BT</th>
-                <th>PR</th>
-                <th>CT</th>
-                <th>TAT</th>
-                <th>WT</th>
-                <th>RT</th>
-              </tr>
-            </thead>
-            <tbody id="resultsTableBody"></tbody>
-          </table>
-        </div>
-      </div>
-
-      <!-- Context Switch History (Stack) -->
-      <div class="sub-section">
-        <div class="sub-header">
-          <h3>Context-Switch Timeline <span class="tag">Stack (LIFO)</span></h3>
-          <span id="switchCountLabel" class="muted small"></span>
-        </div>
-        <div id="contextSwitchList" class="switch-chips"></div>
-      </div>
-    </section>
-
-    <!-- Step 3: Compare All Algorithms -->
-    <section id="compareSection" class="card card-elevated hidden">
-      <div class="card-header">
-        <div>
-          <div class="step-label">STEP 03</div>
-          <h2>Compare All Algorithms</h2>
-          <p class="muted small">Runs all 6 C algorithms against the exact same workload</p>
-        </div>
-        <div id="bestVerdictBadge" class="verdict-badge"></div>
-      </div>
-
-      <div class="compare-grid">
-        <div class="chart-box">
-          <div class="chart-header">
-            <h3 id="chartTitle">Average Waiting Time (lower is better)</h3>
-            <div class="chart-tabs" id="chartTabs" role="tablist">
-              <button type="button" class="chart-tab active" data-metric="avg_waiting">Avg WT</button>
-              <button type="button" class="chart-tab" data-metric="avg_turnaround">Avg TAT</button>
-              <button type="button" class="chart-tab" data-metric="avg_response">Avg RT</button>
-              <button type="button" class="chart-tab" data-metric="context_switches">Switches</button>
+        <!-- Right Stage: Live Results Canvas -->
+        <section id="resultsSection" class="stage">
+          <!-- Hero KPI Strip -->
+          <div class="stage-head">
+            <div>
+              <h2 id="resultHeading">Simulation Output</h2>
+              <p id="resultSubheading" class="panel-sub">Select a preset or edit processes, then run.</p>
+            </div>
+            <div class="stage-actions">
+              <button id="copyJsonBtn" class="btn-ghost-sm" type="button">Copy JSON</button>
+              <button id="exportCsvBtn" class="btn-ghost-sm" type="button">Export CSV</button>
             </div>
           </div>
-          <div class="canvas-wrap">
-            <canvas id="compareCanvas" width="640" height="320"></canvas>
+
+          <div class="kpi-strip" id="kpiGrid"></div>
+
+          <!-- Primary Focal Point: Gantt Chart Card -->
+          <div class="panel gantt-card">
+            <div class="gantt-head">
+              <div class="gantt-title-group">
+                <h3>Execution Timeline</h3>
+                <span id="animClock" class="clock-chip">t = 0</span>
+              </div>
+              <div class="transport">
+                <button id="stepBackBtn" class="transport-btn" type="button" title="Previous step" aria-label="Previous step">
+                  <svg width="13" height="13" viewBox="0 0 24 24" fill="currentColor"><path d="M6 6h2v12H6zm3.5 6l8.5 6V6z"/></svg>
+                </button>
+                <button id="playPauseBtn" class="transport-play" type="button">Play</button>
+                <button id="stepFwdBtn" class="transport-btn" type="button" title="Next step" aria-label="Next step">
+                  <svg width="13" height="13" viewBox="0 0 24 24" fill="currentColor"><path d="M16 18h2V6h-2zM6 18l8.5-6L6 6z"/></svg>
+                </button>
+                <button id="resetAnimBtn" class="btn-ghost-xs" type="button">All</button>
+                <div class="speed-wrap">
+                  <span>Speed</span>
+                  <input id="speedSlider" type="range" min="150" max="1200" step="50" value="650" aria-label="Animation speed" />
+                </div>
+              </div>
+            </div>
+
+            <div id="nowRunningBar" class="live-status hidden">
+              <span id="nowRunningText"></span>
+              <div class="live-progress"><div id="nowProgressFill" class="live-progress-fill"></div></div>
+            </div>
+
+            <div class="gantt-scroll">
+              <div class="gantt-stage">
+                <div class="gantt-track" id="ganttTrack"></div>
+                <div id="ganttPlayhead" class="gantt-playhead hidden"></div>
+              </div>
+              <div class="gantt-axis" id="ganttAxis"></div>
+            </div>
+
+            <div class="gantt-foot">
+              <div class="gantt-legend" id="ganttLegend"></div>
+              <span class="micro-hint">Click any block to isolate process</span>
+            </div>
           </div>
+
+          <!-- Per-Process Breakdown with Inline Spark Bars -->
+          <div class="panel">
+            <div class="panel-head compact">
+              <div class="title-with-tag">
+                <h3>Process Metrics</h3>
+                <span id="sortBadge" class="tag-mono">BST: PID</span>
+              </div>
+              <span class="formula-mono">TAT = CT&minus;AT &middot; WT = TAT&minus;BT &middot; RT = Start&minus;AT</span>
+            </div>
+            <div class="table-wrap">
+              <table class="metrics-table">
+                <thead>
+                  <tr>
+                    <th>Process</th>
+                    <th>AT</th>
+                    <th>BT</th>
+                    <th>PR</th>
+                    <th>CT</th>
+                    <th>TAT</th>
+                    <th>WT</th>
+                    <th class="col-bar">Wait Share</th>
+                    <th>RT</th>
+                  </tr>
+                </thead>
+                <tbody id="resultsTableBody"></tbody>
+              </table>
+            </div>
+          </div>
+
+          <!-- Context Switch Connected Timeline -->
+          <div class="panel">
+            <div class="panel-head compact">
+              <div class="title-with-tag">
+                <h3>Context-Switch History</h3>
+                <span class="tag-mono">Stack (LIFO)</span>
+              </div>
+              <span id="switchCountLabel" class="panel-sub"></span>
+            </div>
+            <div id="contextSwitchList" class="switch-flow"></div>
+          </div>
+        </section>
+      </div>
+    </div>
+
+    <!-- ===================== VIEW 2: COMPARE ALL ===================== -->
+    <div id="view-compare" class="view-pane hidden">
+      <section id="compareSection" class="compare-layout">
+        <div class="verdict-banner">
+          <div>
+            <span class="verdict-eyebrow">RECOMMENDED FOR THIS WORKLOAD</span>
+            <h2 id="bestVerdictTitle">Run comparison to see the winner</h2>
+            <p id="bestVerdictReason" class="panel-sub">Evaluates FCFS, SJF, SRTF, Priority (NP/P), and Round Robin using the C11 core.</p>
+          </div>
+          <button id="rerunCompareBtn" class="btn-soft-sm" type="button">Refresh Comparison</button>
         </div>
 
-        <div class="table-wrap">
-          <table class="data-table">
-            <thead>
-              <tr>
-                <th>Algorithm</th>
-                <th>Avg WT</th>
-                <th>Avg TAT</th>
-                <th>Avg RT</th>
-                <th>Util.</th>
-                <th>Throughput</th>
-                <th>Sw.</th>
-              </tr>
-            </thead>
-            <tbody id="compareTableBody"></tbody>
-          </table>
-        </div>
-      </div>
-    </section>
+        <div class="compare-grid">
+          <div class="panel chart-panel">
+            <div class="chart-head">
+              <h3 id="chartTitle">Average Waiting Time (lower is better)</h3>
+              <div class="seg-tabs" id="chartTabs" role="tablist">
+                <button type="button" class="seg-tab active" data-metric="avg_waiting">Avg WT</button>
+                <button type="button" class="seg-tab" data-metric="avg_turnaround">Avg TAT</button>
+                <button type="button" class="seg-tab" data-metric="avg_response">Avg RT</button>
+                <button type="button" class="seg-tab" data-metric="context_switches">Switches</button>
+              </div>
+            </div>
+            <div class="canvas-wrap">
+              <canvas id="compareCanvas" width="680" height="320"></canvas>
+            </div>
+          </div>
 
-    <!-- About the Data Structures Panel -->
-    <section class="card">
-      <div class="card-header">
-        <div>
-          <div class="step-label">ARCHITECTURE</div>
-          <h2>Custom C11 Data Structures</h2>
+          <div class="panel">
+            <div class="panel-head compact">
+              <h3>All Algorithms Summary</h3>
+              <span class="tag-mono">Same workload</span>
+            </div>
+            <div class="table-wrap">
+              <table class="metrics-table">
+                <thead>
+                  <tr>
+                    <th>Algorithm</th>
+                    <th>Avg WT</th>
+                    <th>Avg TAT</th>
+                    <th>Avg RT</th>
+                    <th>Util.</th>
+                    <th>Tput</th>
+                    <th>Sw.</th>
+                  </tr>
+                </thead>
+                <tbody id="compareTableBody"></tbody>
+              </table>
+            </div>
+          </div>
         </div>
-        <button id="toggleDsBtn" class="btn btn-ghost btn-sm" type="button">Collapse</button>
+      </section>
+    </div>
+
+    <!-- ===================== VIEW 3: DATA STRUCTURES ===================== -->
+    <div id="view-structures" class="view-pane hidden">
+      <div class="ds-hero">
+        <h2>Zero-Library Pure C11 Architecture</h2>
+        <p>Every scheduling decision is backed by a hand-built data structure using checked <code>malloc</code>/<code>free</code>, verified leak-free under AddressSanitizer + LeakSanitizer.</p>
       </div>
-      <div id="dsPanel" class="ds-grid">
+
+      <div class="ds-grid">
         <article class="ds-card">
-          <div class="ds-card-head">
-            <h3>Singly Linked List</h3>
-            <span class="complexity-badge">O(1) append</span>
+          <div class="ds-top">
+            <span class="ds-index">01</span>
+            <span class="ds-complexity">O(1) append</span>
           </div>
-          <p class="ds-files">src/linkedlist.h &middot; .c</p>
-          <p>Holds the <strong>Process Control Block (PCB)</strong> list and merged <strong>Gantt segments</strong> with tail-pointer O(1) appends.</p>
+          <h3>Singly Linked List</h3>
+          <p class="ds-path">src/linkedlist.h &middot; src/linkedlist.c</p>
+          <p>Maintains the <strong>Process Control Block (PCB)</strong> list and merged <strong>Gantt segments</strong> with tail-pointer O(1) appends.</p>
         </article>
+
         <article class="ds-card">
-          <div class="ds-card-head">
-            <h3>Circular Array Queue</h3>
-            <span class="complexity-badge">O(1) enqueue/deq</span>
+          <div class="ds-top">
+            <span class="ds-index">02</span>
+            <span class="ds-complexity">O(1) enq / deq</span>
           </div>
-          <p class="ds-files">src/queue.h &middot; .c</p>
-          <p>Powers the FIFO ready queue for <strong>FCFS</strong> and <strong>Round Robin</strong> with dynamic resizing and zero element shifting.</p>
+          <h3>Circular Array Queue</h3>
+          <p class="ds-path">src/queue.h &middot; src/queue.c</p>
+          <p>Drives the FIFO ready queue for <strong>FCFS</strong> and <strong>Round Robin</strong> with dynamic resizing and zero element shifting.</p>
         </article>
+
         <article class="ds-card">
-          <div class="ds-card-head">
-            <h3>Binary Min-Heap</h3>
-            <span class="complexity-badge">O(log n) push/pop</span>
+          <div class="ds-top">
+            <span class="ds-index">03</span>
+            <span class="ds-complexity">O(log n) push / pop</span>
           </div>
-          <p class="ds-files">src/heap.h &middot; .c</p>
-          <p>Single generic priority queue powering <strong>SJF</strong>, <strong>SRTF</strong>, and <strong>Priority</strong> via comparator function pointers.</p>
+          <h3>Binary Min-Heap</h3>
+          <p class="ds-path">src/heap.h &middot; src/heap.c</p>
+          <p>One generic priority queue serving <strong>SJF</strong>, <strong>SRTF</strong>, and <strong>Priority</strong> scheduling through comparator function pointers.</p>
         </article>
+
         <article class="ds-card">
-          <div class="ds-card-head">
-            <h3>Hash Table (Chaining)</h3>
-            <span class="complexity-badge">O(1) avg lookup</span>
+          <div class="ds-top">
+            <span class="ds-index">04</span>
+            <span class="ds-complexity">O(1) avg lookup</span>
           </div>
-          <p class="ds-files">src/hashtable.h &middot; .c</p>
-          <p>Maps <strong>PID &rarr; PCB</strong> with djb2 hashing and separate chaining. Rejects duplicate PIDs instantly.</p>
+          <h3>Hash Table (Chaining)</h3>
+          <p class="ds-path">src/hashtable.h &middot; src/hashtable.c</p>
+          <p>Maps <strong>PID &rarr; PCB</strong> with <code>djb2</code> hashing and separate chaining. Instantly rejects duplicate PIDs during parsing.</p>
         </article>
+
         <article class="ds-card">
-          <div class="ds-card-head">
-            <h3>Linked Stack (LIFO)</h3>
-            <span class="complexity-badge">O(1) push/pop</span>
+          <div class="ds-top">
+            <span class="ds-index">05</span>
+            <span class="ds-complexity">O(1) push / pop</span>
           </div>
-          <p class="ds-files">src/stack.h &middot; .c</p>
-          <p>Tracks every <strong>context switch</strong> event (timestamp, outgoing PID, incoming PID) during simulation.</p>
+          <h3>Linked Stack (LIFO)</h3>
+          <p class="ds-path">src/stack.h &middot; src/stack.c</p>
+          <p>Captures every <strong>context switch</strong> event (timestamp, outgoing PID, incoming PID) throughout the simulation.</p>
         </article>
+
         <article class="ds-card">
-          <div class="ds-card-head">
-            <h3>Binary Search Tree</h3>
-            <span class="complexity-badge">O(n) inorder</span>
+          <div class="ds-top">
+            <span class="ds-index">06</span>
+            <span class="ds-complexity">O(n) inorder</span>
           </div>
-          <p class="ds-files">src/bst.h &middot; .c</p>
+          <h3>Binary Search Tree</h3>
+          <p class="ds-path">src/bst.h &middot; src/bst.c</p>
           <p>Sorts the final per-process report by <strong>PID</strong> or <strong>Waiting Time</strong> using inorder traversal.</p>
         </article>
       </div>
-    </section>
+    </div>
   </main>
 
   <footer class="footer">
     <div class="container footer-inner">
       <span>Pure C11 Core &middot; Hand-Written JSON Parser &middot; Zero Container Libraries</span>
-      <a href="https://github.com/mohands0810-debug/cpu-scheduler-simulator" target="_blank" rel="noopener">View Source on GitHub &rarr;</a>
+      <a href="https://github.com/mohands0810-debug/cpu-scheduler-simulator" target="_blank" rel="noopener">GitHub Repository &rarr;</a>
     </div>
   </footer>
 
-  <!-- Floating Gantt Tooltip -->
   <div id="ganttTooltip" class="gantt-tooltip hidden" role="tooltip"></div>
-
-  <!-- Toast Notification -->
   <div id="toast" class="toast hidden" role="status"></div>
 
-  <!-- Emscripten glue script -->
   <script src="scheduler.js"></script>
   <script src="app.js"></script>
 </body>
