@@ -1,0 +1,98 @@
+name: Build, Test & Compile WASM
+
+on:
+  push:
+    branches: [ main ]
+    paths-ignore:
+      - 'web/scheduler.js'
+      - 'web/scheduler.wasm'
+  pull_request:
+    branches: [ main ]
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+jobs:
+  build-and-test:
+    runs-on: ubuntu-latest
+
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Compile native C CLI (strict C11)
+        run: |
+          gcc -std=c11 -Wall -Wextra -Wpedantic -Werror -O2 \
+            src/linkedlist.c src/queue.c src/heap.c src/hashtable.c \
+            src/stack.c src/bst.c src/json.c src/scheduler.c \
+            src/api.c src/main_cli.c -o scheduler_cli
+
+      - name: Test CLI output against expected_output.json
+        run: |
+          ./scheduler_cli tests/sample_input.json > actual_output.json
+          cat actual_output.json
+          python3 - <<'PY'
+          import json, sys
+          with open("tests/expected_output.json") as f:
+              expected = json.load(f)
+          with open("actual_output.json") as f:
+              actual = json.load(f)
+          if actual != expected:
+              print("MISMATCH!")
+              print("Expected:", json.dumps(expected, indent=2))
+              print("Actual:", json.dumps(actual, indent=2))
+              sys.exit(1)
+          print("PASS: Output matches tests/expected_output.json exactly!")
+          PY
+
+      - name: Memory leak & edge-case check (ASan + LSan)
+        run: |
+          gcc -std=c11 -g -fsanitize=address,leak,undefined \
+            src/linkedlist.c src/queue.c src/heap.c src/hashtable.c \
+            src/stack.c src/bst.c src/json.c src/scheduler.c \
+            src/api.c src/main_cli.c -o scheduler_cli_asan
+          ./scheduler_cli_asan tests/sample_input.json > /dev/null
+          # Test COMPARE mode
+          printf '{"algorithm":"COMPARE","quantum":2,"processes":[{"pid":"P1","arrival":0,"burst":5,"priority":2},{"pid":"P2","arrival":1,"burst":3,"priority":1},{"pid":"P3","arrival":2,"burst":8,"priority":4},{"pid":"P4","arrival":3,"burst":6,"priority":3}]}' | ./scheduler_cli_asan -
+          # Test duplicate PID rejection
+          printf '{"algorithm":"FCFS","processes":[{"pid":"P1","arrival":0,"burst":5,"priority":1},{"pid":"P1","arrival":1,"burst":3,"priority":2}]}' | ./scheduler_cli_asan -
+          # Test invalid quantum rejection
+          printf '{"algorithm":"RR","quantum":0,"processes":[{"pid":"P1","arrival":0,"burst":5,"priority":1}]}' | ./scheduler_cli_asan -
+
+      - name: Setup Emscripten
+        uses: mymindstorm/setup-emsdk@v14
+        with:
+          version: latest
+
+      - name: Compile C core to WebAssembly
+        run: |
+          emcc src/linkedlist.c src/queue.c src/heap.c src/hashtable.c \
+               src/stack.c src/bst.c src/json.c src/scheduler.c src/api.c \
+               -std=c11 -O2 -o web/scheduler.js \
+               -s EXPORTED_FUNCTIONS='["_run_simulation","_free_result","_malloc","_free"]' \
+               -s EXPORTED_RUNTIME_METHODS='["cwrap","UTF8ToString","stringToUTF8"]' \
+               -s MODULARIZE=1 -s EXPORT_NAME="createSchedulerModule"
+          ls -lh web/scheduler.js web/scheduler.wasm
+
+      - name: Upload built artifacts
+        uses: actions/upload-artifact@v4
+        with:
+          name: cpu-scheduler-builds
+          path: |
+            scheduler_cli
+            web/scheduler.js
+            web/scheduler.wasm
+
+      - name: Commit compiled WASM to main (on push)
+        if: github.event_name == 'push' && github.ref == 'refs/heads/main'
+        run: |
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git add web/scheduler.js web/scheduler.wasm
+          if git diff --cached --quiet; then
+            echo "No WASM changes to commit."
+          else
+            git commit -m "build: update compiled WebAssembly module [skip ci]"
+            git push
+          fi
