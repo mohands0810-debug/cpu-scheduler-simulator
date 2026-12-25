@@ -6,10 +6,11 @@
 (function () {
   "use strict";
 
+  /* Muted, editorial data-viz palette (no neon/rainbow slop) */
   const PALETTE = [
-    "#6366f1", "#10b981", "#f59e0b", "#ec4899",
-    "#06b6d4", "#8b5cf6", "#f97316", "#ef4444",
-    "#14b8a6", "#3b82f6", "#84cc16", "#d946ef"
+    "#3d6089", "#4f806a", "#b06a4f", "#a6823c",
+    "#5b7382", "#7c5e74", "#6b7280", "#995c48",
+    "#4c7273", "#5d6b8a", "#857a4a", "#6e617c"
   ];
 
   const ALG_META = {
@@ -735,8 +736,8 @@
     const textColor = cs.getPropertyValue("--text").trim() || "#eef1f8";
     const mutedColor = cs.getPropertyValue("--muted").trim() || "#7f8ba8";
     const borderColor = cs.getPropertyValue("--border").trim() || "#1e2840";
-    const barColor = cs.getPropertyValue("--accent").trim() || "#6366f1";
-    const winColor = cs.getPropertyValue("--win").trim() || "#10b981";
+    const barColor = cs.getPropertyValue("--bar-default").trim() || "#525252";
+    const winColor = cs.getPropertyValue("--win").trim() || "#4ade80";
 
     ctx.clearRect(0, 0, cssW, cssH);
     const padL = 44, padR = 14, padT = 28, padB = 48;
