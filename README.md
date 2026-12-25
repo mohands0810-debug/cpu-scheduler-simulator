@@ -4,13 +4,14 @@
 
 **A pure C11 CPU scheduling engine with custom data structures, compiled to WebAssembly with an interactive vanilla HTML/CSS/JS frontend.**
 
+[![Live Demo](https://img.shields.io/badge/Live%20Demo-cpu--scheduler--simulator--beryl.vercel.app-111111?logo=vercel&logoColor=white)](https://cpu-scheduler-simulator-beryl.vercel.app/)
 [![Build, Test & Compile WASM](https://github.com/mohands0810-debug/cpu-scheduler-simulator/actions/workflows/build.yml/badge.svg)](https://github.com/mohands0810-debug/cpu-scheduler-simulator/actions/workflows/build.yml)
 ![C11](https://img.shields.io/badge/Core-Pure%20C11-blue?logo=c&logoColor=white)
 ![WebAssembly](https://img.shields.io/badge/Runtime-WebAssembly-654FF0?logo=webassembly&logoColor=white)
 ![Zero Dependencies](https://img.shields.io/badge/Containers-From%20Scratch-10b981)
 ![License: MIT](https://img.shields.io/badge/License-MIT-yellow.svg)
 
-[![Deploy with Vercel](https://vercel.com/button)](https://vercel.com/new/clone?repository-url=https://github.com/mohands0810-debug/cpu-scheduler-simulator)
+**[Open Live App](https://cpu-scheduler-simulator-beryl.vercel.app/)** &middot; [![Deploy with Vercel](https://vercel.com/button)](https://vercel.com/new/clone?repository-url=https://github.com/mohands0810-debug/cpu-scheduler-simulator)
 
 </div>
 
