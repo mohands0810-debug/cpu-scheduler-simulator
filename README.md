@@ -1,45 +1,68 @@
-# CPU Scheduler Simulator (Pure C11 + WebAssembly)
+<div align="center">
 
-A complete **CPU Scheduler Simulator** built for a **3rd-semester Data Structures course (VTU)**.  
-All scheduling logic and data structures are written from scratch in **pure C (C11)** with zero external container or JSON libraries. The website (`web/`) is a lightweight vanilla HTML/CSS/JS frontend that calls the C core compiled to WebAssembly.
+# CPU Scheduler Simulator
 
----
+**A pure C11 CPU scheduling engine with custom data structures, compiled to WebAssembly with an interactive vanilla HTML/CSS/JS frontend.**
 
-## Features
+[![Build, Test & Compile WASM](https://github.com/mohands0810-debug/cpu-scheduler-simulator/actions/workflows/build.yml/badge.svg)](https://github.com/mohands0810-debug/cpu-scheduler-simulator/actions/workflows/build.yml)
+![C11](https://img.shields.io/badge/Core-Pure%20C11-blue?logo=c&logoColor=white)
+![WebAssembly](https://img.shields.io/badge/Runtime-WebAssembly-654FF0?logo=webassembly&logoColor=white)
+![Zero Dependencies](https://img.shields.io/badge/Containers-From%20Scratch-10b981)
+![License: MIT](https://img.shields.io/badge/License-MIT-yellow.svg)
 
-- **6 Scheduling Algorithms**
-  - FCFS (First-Come, First-Served)
-  - SJF (Shortest Job First — Non-Preemptive)
-  - SRTF (Shortest Remaining Time First — Preemptive)
-  - Priority Scheduling (Non-Preemptive & Preemptive; lower number = higher priority)
-  - Round Robin (configurable time quantum)
-- **Full Edge-Case Handling**
-  - CPU idle gaps (`IDLE` segments)
-  - Equal arrival times, burst times, or priorities (tie-break: arrival time, then PID)
-  - Duplicate PID rejection (via hash table)
-  - Zero/negative burst, negative arrival/priority, `quantum <= 0`, empty input rejection
-  - Consecutive Gantt segments for the same process are automatically merged
-- **Interactive Web UI**
-  - Add/remove processes + one-click **Load Sample Data**
-  - Colored Gantt chart with time axis and hatched gray **IDLE** blocks
-  - Step-by-step animation (**Play / Pause / Reset / Speed**)
-  - Per-process metrics table (`CT`, `TAT`, `WT`, `RT`) sorted by **BST** (PID or Waiting Time)
-  - Context-switch history timeline recorded with a **Stack**
-  - **Compare All Algorithms** button with a plain HTML5 `<canvas>` bar chart + best-algorithm verdict
-  - Light / Dark theme toggle
+[![Deploy with Vercel](https://vercel.com/button)](https://vercel.com/new/clone?repository-url=https://github.com/mohands0810-debug/cpu-scheduler-simulator)
+
+</div>
 
 ---
 
-## Data Structures Used (Viva Reference)
+## Architecture
 
-| Data Structure | Files | Where It Is Used | Time Complexity |
+```mermaid
+flowchart LR
+  UI["web/ (HTML + CSS + Vanilla JS)"] -->|"JSON string via cwrap"| WASM["WebAssembly (scheduler.wasm)"]
+  CLI["src/main_cli.c (Native C CLI)"] --> API
+  WASM --> API["src/api.c · run_simulation()"]
+  API --> JSON["src/json.c · Hand-written Parser"]
+  API --> SCHED["src/scheduler.c · 6 Algorithms"]
+  SCHED --> DS1["Singly Linked List (PCB + Gantt)"]
+  SCHED --> DS2["Circular Queue (FCFS / RR)"]
+  SCHED --> DS3["Binary Min-Heap (SJF / SRTF / PR)"]
+  JSON --> DS4["Hash Table (Duplicate PID Check)"]
+  SCHED --> DS5["Linked Stack (Context Switches)"]
+  SCHED --> DS6["BST (Sorted Report)"]
+```
+
+---
+
+## Highlights
+
+- **6 Scheduling Algorithms:** FCFS, SJF (non-preemptive), SRTF (preemptive), Priority (non-preemptive & preemptive), and Round Robin (custom quantum).
+- **Zero External Libraries in C:** Pure C11 with `malloc`/`free` checked everywhere, hand-written recursive-descent JSON parser, and growable string builder.
+- **Verified Memory Safety:** Every push to `main` compiles with `-std=c11 -Wall -Wextra -Wpedantic -Werror` and runs under **AddressSanitizer + LeakSanitizer + UBSan**.
+- **Studio-Grade Web UI:**
+  - One-click workload presets (*Sample*, *Idle Gaps*, *Convoy Effect*, *Tie-Break*)
+  - Visual algorithm picker cards showing the backing data structure
+  - Interactive Gantt chart with hover tooltips, click-to-highlight, gray hatched **IDLE** gaps, animated playhead, step controls, and speed slider
+  - Per-process metrics table sorted by **BST** (PID or Waiting Time)
+  - Context-switch timeline powered by a **Stack**
+  - **Compare All Algorithms** dashboard with HiDPI `<canvas>` bar chart and metric tabs (*Avg WT*, *Avg TAT*, *Avg RT*, *Switches*)
+  - Copy JSON / Export CSV + Light/Dark theme toggle
+
+---
+
+## Data Structures Used (VTU 3rd-Sem DS)
+
+| Data Structure | Source Files | Where Used | Time Complexity |
 |---|---|---|---|
-| **Singly Linked List** | `src/linkedlist.h / .c` | Process Control Block (PCB) list and merged Gantt chart segments | Append `O(1)`, Free `O(n)` |
-| **Circular Array Queue** | `src/queue.h / .c` | FIFO ready queue for **FCFS** and **Round Robin** | Enqueue/Dequeue `O(1)` amortized |
-| **Binary Min-Heap** | `src/heap.h / .c` | Generic priority queue for **SJF**, **SRTF**, and **Priority** via comparator pointers | Push/Pop `O(log n)`, Peek `O(1)` |
-| **Hash Table (Chaining)** | `src/hashtable.h / .c` | `PID -> PCB` lookup (`djb2` hash) and duplicate PID rejection | Insert/Lookup `O(1)` avg |
+| **Singly Linked List** | `src/linkedlist.h / .c` | PCB list & merged Gantt chart segments | Append `O(1)`, Free `O(n)` |
+| **Circular Array Queue** | `src/queue.h / .c` | FIFO ready queue for **FCFS** & **Round Robin** | Enqueue/Dequeue `O(1)` amortized |
+| **Binary Min-Heap** | `src/heap.h / .c` | Generic priority queue for **SJF**, **SRTF**, **Priority** | Push/Pop `O(log n)`, Peek `O(1)` |
+| **Hash Table (Chaining)** | `src/hashtable.h / .c` | `PID → PCB` lookup (`djb2`) & duplicate PID rejection | Insert/Lookup `O(1)` avg |
 | **Linked Stack (LIFO)** | `src/stack.h / .c` | Context-switch history (`time`, `from`, `to`) | Push/Pop `O(1)` |
-| **Binary Search Tree (BST)** | `src/bst.h / .c` | Sorts final report by **PID** or **Waiting Time** via inorder traversal | Insert `O(log n)` avg, Traversal `O(n)` |
+| **Binary Search Tree** | `src/bst.h / .c` | Sorts final report by **PID** or **Waiting Time** | Insert `O(log n)` avg, Inorder `O(n)` |
+
+See **[docs/VIVA_NOTES.md](docs/VIVA_NOTES.md)** for concise viva Q&A notes.
 
 ---
 
@@ -47,41 +70,51 @@ All scheduling logic and data structures are written from scratch in **pure C (C
 
 ```text
 cpu-scheduler-simulator/
+├── .github/workflows/build.yml   # CI: GCC strict build, ASan/LSan, Emscripten WASM build
+├── .gitattributes                # Consistent LF line endings
 ├── .gitignore
-├── Makefile
+├── LICENSE                       # MIT License
+├── Makefile                      # cli, wasm, test, serve, clean targets
+├── vercel.json                   # Static WASM deployment config (outputDirectory: web)
 ├── README.md
+├── docs/
+│   └── VIVA_NOTES.md             # Viva Q&A & complexity reference
 ├── src/
-│   ├── linkedlist.h / .c
-│   ├── queue.h / .c
-│   ├── heap.h / .c
-│   ├── hashtable.h / .c
-│   ├── stack.h / .c
-│   ├── bst.h / .c
-│   ├── json.h / .c          # Hand-written JSON parser & growable string builder
-│   ├── scheduler.h / .c     # All 6 algorithms + metrics + comparison
-│   ├── api.c                # Single WASM entry point: run_simulation() / free_result()
-│   └── main_cli.c           # Plain-C CLI runner
+│   ├── linkedlist.h / .c         # Singly linked list (PCB + Gantt)
+│   ├── queue.h / .c              # Circular array queue
+│   ├── heap.h / .c               # Generic binary min-heap
+│   ├── hashtable.h / .c          # Separate-chaining hash table
+│   ├── stack.h / .c              # Linked stack
+│   ├── bst.h / .c                # Binary Search Tree
+│   ├── json.h / .c               # Hand-written JSON parser & string builder
+│   ├── scheduler.h / .c          # All 6 algorithms + metrics + COMPARE mode
+│   ├── api.c                     # Single WASM entry point: run_simulation() / free_result()
+│   └── main_cli.c                # Plain-C CLI runner
 ├── web/
-│   ├── index.html
-│   ├── style.css
-│   ├── app.js
-│   ├── scheduler.js         # Generated by Emscripten (make wasm)
-│   └── scheduler.wasm       # Generated by Emscripten (make wasm)
+│   ├── index.html                # Semantic HTML frontend
+│   ├── style.css                 # Modern Light/Dark design system
+│   ├── app.js                    # Vanilla JS + Gantt playhead + HiDPI canvas chart
+│   ├── scheduler.js              # Generated by Emscripten (auto-committed by CI)
+│   └── scheduler.wasm            # Generated by Emscripten (auto-committed by CI)
 ├── server/
-│   └── server.js            # Optional Express fallback server
+│   └── server.js                 # Optional Express fallback server
 └── tests/
     ├── sample_input.json
-    └── expected_output.json
+    ├── expected_output.json
+    └── idle_gap_input.json
 ```
 
 ---
 
-## Setup & Build Instructions
+## Quick Start
 
-### 1. Native C Build (Test without a browser)
+### Run the Web App Locally (WASM already built by CI)
+```bash
+python -m http.server 8000 --directory web
+```
+Open **http://localhost:8000** in your browser.
 
-Install GCC (on Windows, install **MinGW-w64** or use **MSYS2 / WSL**):
-
+### Compile & Test Native C CLI
 ```bash
 gcc -std=c11 -Wall -Wextra -Wpedantic -O2 \
   src/linkedlist.c src/queue.c src/heap.c src/hashtable.c \
@@ -91,31 +124,7 @@ gcc -std=c11 -Wall -Wextra -Wpedantic -O2 \
 ./scheduler_cli tests/sample_input.json
 ```
 
-(Or on Windows PowerShell with MinGW: `.\scheduler_cli.exe tests\sample_input.json`)
-
-To check for memory leaks on Linux/WSL:
-```bash
-gcc -std=c11 -g -fsanitize=address,leak \
-  src/linkedlist.c src/queue.c src/heap.c src/hashtable.c \
-  src/stack.c src/bst.c src/json.c src/scheduler.c \
-  src/api.c src/main_cli.c -o scheduler_cli_asan
-./scheduler_cli_asan tests/sample_input.json
-```
-
-### 2. WebAssembly Build (Browser — No Server Needed)
-
-Install **Emscripten SDK (`emsdk`)**:
-
-```bash
-git clone https://github.com/emscripten-core/emsdk.git
-cd emsdk
-./emsdk install latest
-./emsdk activate latest
-source ./emsdk_env.sh          # On Windows: emsdk_env.bat
-```
-
-Compile the C core to WebAssembly (from the project root):
-
+### Compile to WebAssembly (Emscripten)
 ```bash
 emcc src/linkedlist.c src/queue.c src/heap.c src/hashtable.c \
      src/stack.c src/bst.c src/json.c src/scheduler.c src/api.c \
@@ -125,35 +134,16 @@ emcc src/linkedlist.c src/queue.c src/heap.c src/hashtable.c \
      -s MODULARIZE=1 -s EXPORT_NAME="createSchedulerModule"
 ```
 
-Run the website locally (browsers require HTTP to load `.wasm` files):
-
+### Optional Node.js (Express) Fallback
 ```bash
-python -m http.server 8000 --directory web
+cd server && npm init -y && npm install express && node server.js
 ```
-
-Then open `http://localhost:8000` in your browser.
-
-### 3. Fallback: Node.js (Express) Server
-
-If you cannot install Emscripten, compile `scheduler_cli` with GCC and run:
-
-```bash
-cd server
-npm init -y && npm install express
-node server.js
-```
-
-Open `http://localhost:3000`. The frontend automatically falls back to `/api/simulate`.
 
 ---
 
 ## Hand-Verified Sample Workload
 
-Sample input (`tests/sample_input.json`):
-- `P1`: AT=0, BT=5, PR=2
-- `P2`: AT=1, BT=3, PR=1
-- `P3`: AT=2, BT=8, PR=4
-- `P4`: AT=3, BT=6, PR=3
+Sample input (`tests/sample_input.json`): `P1(AT=0, BT=5, PR=2)`, `P2(AT=1, BT=3, PR=1)`, `P3(AT=2, BT=8, PR=4)`, `P4(AT=3, BT=6, PR=3)`
 
 | Algorithm | Gantt Chart | Avg WT | Avg TAT | Avg RT | Switches |
 |---|---|---:|---:|---:|---:|
@@ -164,4 +154,8 @@ Sample input (`tests/sample_input.json`):
 | **Priority (P)** | `P1[0-1] P2[1-4] P1[4-8] P4[8-14] P3[14-22]` | **5.00** | **10.50** | 4.25 | 4 |
 | **Round Robin (q=2)** | `P1[0-2] P2[2-4] P3[4-6] P1[6-8] P4[8-10] P2[10-11] P3[11-13] P1[13-14] P4[14-16] P3[16-18] P4[18-20] P3[20-22]` | 9.75 | 15.25 | **2.00** | 11 |
 
-> For this workload, **SRTF** and **Priority (P)** tie for the lowest average waiting time (**5.00**).
+---
+
+## License
+
+Released under the [MIT License](LICENSE).
